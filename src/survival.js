@@ -1,7 +1,7 @@
 // SurvivalSystem: vida, fome e sono; cozinha; e a vista "em corte" ao entrar na casa e no celeiro.
 import * as THREE from 'three';
 import { G, emit, on, clamp, damp } from './core.js';
-import { inv, take, give, ITEMS } from './inventory.js';
+import { inv, give, ITEMS, foodQty, takeFood } from './inventory.js';
 import { list, def, bestHome } from './construction.js';
 import { input } from './input.js';
 import { height } from './terrain.js';
@@ -13,8 +13,8 @@ export const vit = { hp: 100, food: 100, rest: 100 }; G.vit = vit;
 export const FOODS = { pao: { food: 25 }, laranja: { food: 10, hp: 2 }, goiaba: { food: 10, hp: 2 }, manga: { food: 13, hp: 2 }, milho_cozido: { food: 30 }, omelete: { food: 38, hp: 5 }, pamonha: { food: 55, rest: 5 }, bolo: { food: 80, hp: 20, rest: 12 }, cafe: { food: 3, rest: 35 }, leite: { food: 16, hp: 6 }, queijo: { food: 45, hp: 10 }, cenoura: { food: 8, hp: 1 }, tomate: { food: 9, hp: 1 }, salada: { food: 42, hp: 10 }, sopa: { food: 58, rest: 6 }, suco: { food: 14, rest: 12 }, vitamina: { food: 34, rest: 10, hp: 4 }, salada_frutas: { food: 38, hp: 8 }, goiabada: { food: 36, rest: 6 }, doce_leite: { food: 34, rest: 8 }, prato_feito: { food: 76, hp: 6 }, frango_assado: { food: 72, hp: 8 }, churrasco: { food: 88, hp: 10 }, galinhada: { food: 92, hp: 10 }, feijoada: { food: 100, hp: 12 }, hamburguer: { food: 82, hp: 4 }, pizza: { food: 90, rest: 6 } };
 export const RECIPES = { milho_cozido: { milho: 2, madeira: 1 }, omelete: { ovo: 2, madeira: 1 }, cafe: { po_cafe: 1, madeira: 1 }, pamonha: { milho: 4, madeira: 1 }, bolo: { milho: 3, ovo: 2, madeira: 1 }, queijo: { leite: 3, madeira: 1 }, salada: { tomate: 2, cenoura: 2 }, sopa: { abobora: 1, cenoura: 1, madeira: 1 }, suco: { laranja: 3 }, vitamina: { manga: 2, leite: 1 }, salada_frutas: { laranja: 1, manga: 1, goiaba: 1 }, goiabada: { goiaba: 4, acucar: 1, madeira: 1 }, doce_leite: { leite: 3, acucar: 1, madeira: 1 }, prato_feito: { arroz: 1, feijao: 1, ovo: 1, madeira: 1 }, frango_assado: { frango: 1, madeira: 1 }, churrasco: { carne: 2, madeira: 2 }, galinhada: { frango: 1, arroz: 1, tomate: 1, madeira: 1 }, feijoada: { feijao: 2, linguica: 1, arroz: 1, madeira: 1 }, hamburguer: { carne: 1, pao: 1, queijo: 1 }, pizza: { farinha: 2, queijo: 1, tomate: 1, madeira: 1 } };
 export const gains = f => [f.food && `fome +${f.food}`, f.rest && `sono +${f.rest}`, f.hp && `vida +${f.hp}`].filter(Boolean).join(', ');
-export const canCook = k => Object.entries(RECIPES[k]).every(([i, n]) => inv[i] >= n);
-export function cook(k) { if (G.cooking || G.eating || !canCook(k)) return sfx('error'); for (const [i, n] of Object.entries(RECIPES[k])) take(i, n); G.cooking = { k, t: 0, dur: 3.2, b: G.inside }; emit('cookstart'); }
+export const canCook = k => Object.entries(RECIPES[k]).every(([i, n]) => foodQty(i) >= n);
+export function cook(k) { if (G.cooking || G.eating || !canCook(k)) return sfx('error'); for (const [i, n] of Object.entries(RECIPES[k])) takeFood(i, n); G.cooking = { k, t: 0, dur: 3.2, b: G.inside }; emit('cookstart'); }
 let warn = {};
 const say = (k, t) => { if (!warn[k]) { warn[k] = 1; sfx('error'); emit('toast', { t, kind: 'warn' }); } };
 export function updateVitals(dt) {
@@ -34,6 +34,7 @@ G.roomAction = (b, x, z) => {
   if (G.eating) return { label: `Comendo ${ITEMS[G.eating.k].name.toLowerCase()}`, info: true, prog: G.eating.f || 0 };
   if (G.cooking) return { label: `Cozinhando ${ITEMS[G.cooking.k].name.toLowerCase()}`, info: true, prog: G.cooking.t / G.cooking.dur };
   if (near(-2.4, -2.4, 1.9)) { const night = G.hour > 18 || G.hour < 5; return night ? { label: 'Dormir até amanhecer', act: () => G.sleep() } : { label: vit.rest < 85 ? 'Tirar um cochilo' : 'Você não está com sono', info: vit.rest >= 85, act: () => G.sleep(true) }; }
+  if (near(.72, -2.55, 1)) return { label: 'Abrir a geladeira', act: () => emit('open', 'geladeira') };
   if (near(2.7, -2.4, 1.5)) return { label: 'Cozinhar no fogão a lenha', act: () => emit('open', 'cozinha') }; if (near(1.95, -.4, 1.35)) return { label: 'Sentar à mesa e comer', act: () => emit('open', 'comida') }; if (b.type === 'mansao' && near(6.6, -1.2, 1.4)) return { label: 'Tocar piano', act: () => { sfx('piano'); vit.rest = Math.min(100, vit.rest + 2); emit('vit'); } }; return null;
 };
 
@@ -45,9 +46,12 @@ function cut(b, on) {
   b.nodes.forEach((n, i) => { if (i === 0) return; if (i === 3) { n.visible = on ? false : b.stage > 3; return; } n.traverse(o => { if (!o.isMesh) return; if (on) { o.userData.m = o.material; o.userData.cs = o.castShadow; o.material = cutMat(o.material); o.castShadow = false; } else if (o.userData.m) { o.material = o.userData.m; o.castShadow = o.userData.cs; o.userData.m = null; } }); });
   if (b.nodes[2]) b.nodes[2].traverse(o => { if (o.isMesh && on) o.castShadow = false; });
 }
+let cutB = null;
 export function updateInside(dt) {
-  let f = null; for (const b of list) { const D = def(b); if (D.inside && b.done) { const dx = G.px - b.x, dz = G.pz - b.z, c = Math.cos(b.ry), s = Math.sin(b.ry), x = dx * c - dz * s, z = dx * s + dz * c, m = b === cur ? .25 : 0, I = D.inside; if (Math.abs(x) < I[0] + m && z > I[1] - m && z < I[2] + m && G.py > b.y - .3) f = b; if (b.door) { const near = Math.hypot(x - .2, z - (D.doorZ ?? 1.9)) < 1.9; if (near !== b._op) { b._op = near; sfx('creakdoor', Math.hypot(dx, dz) < 8 ? 1 : 0); } b.door.rotation.y = damp(b.door.rotation.y, near ? -1.75 : 0, 7, dt); } } if (b.room) b.room.visible = b.done && Math.hypot(b.x - G.fx, b.z - G.fz) < 26; }
-  if (f !== cur) { if (cur && list.includes(cur)) cut(cur, false); cur = G.inside = f; if (f && def(f).room && G.mount) G.dismount(); if (!G.vehicle.driving) { if (f && def(f).room) G.player.person.setTool(null); else G.reTool(); } if (f) { plane.constant = f.y + def(f).inside[3]; cut(f, true); if (def(f).room && !G.tipIn) { G.tipIn = 1; emit('toast', { t: 'Cama para dormir, fogão para cozinhar e mesa para comer.' }); } } }
+  let f = null, po = null; for (const b of list) { const D = def(b); if (D.inside && b.done) { const dx = G.px - b.x, dz = G.pz - b.z, c = Math.cos(b.ry), s = Math.sin(b.ry), x = dx * c - dz * s, z = dx * s + dz * c, m = b === cur ? .25 : 0, I = D.inside; if (Math.abs(x) < I[0] + m && z > I[1] - m && z < I[2] + m && G.py > b.y - .3) f = b; if (D.room && !G.vehicle.driving && z > 0 && Math.hypot(x - .2, z - (D.doorZ ?? 1.9)) < (b === G.porch ? 3.4 : 2.9)) po = b; if (b.door) { const near = Math.hypot(x - .2, z - (D.doorZ ?? 1.9)) < 1.9; if (near !== b._op) { b._op = near; sfx('creakdoor', Math.hypot(dx, dz) < 8 ? 1 : 0); } b.door.rotation.y = damp(b.door.rotation.y, near ? -1.75 : 0, 7, dt); } } if (b.room) b.room.visible = b.done && Math.hypot(b.x - G.fx, b.z - G.fz) < 26; }
+  if (f !== cur) { cur = G.inside = f; if (f && def(f).room && G.mount) G.dismount(); if (!G.vehicle.driving) { if (f && def(f).room) G.player.person.setTool(null); else G.reTool(); } if (f) { if (def(f).room && !G.tipIn) { G.tipIn = 1; emit('toast', { t: 'Aqui tem cama, fogão, mesa e a geladeira com a sua comida.' }); } } }
+  G.porch = f ? null : po; const T = f || po; if (T !== cutB) { if (cutB && list.includes(cutB)) cut(cutB, false); cutB = T; if (T) { plane.constant = T.y + def(T).inside[3]; cut(T, true); } }
+  if (cur?.room) { const g = cur._gel ??= cur.room.getObjectByName('gel') || 0; if (g) g.rotation.y = damp(g.rotation.y, G.fridge ? -1.9 : 0, 8, dt || .016); }
   if (f) { const [x, z] = at(f, 0, f.type === 'celeiro' ? 0 : -1); lamp.position.set(x, f.y + 2.5, z); lamp.distance = def(f).tier > 2 ? 22 : def(f).tier > 1 ? 15 : 11; } lamp.intensity = damp(lamp.intensity, f ? .35 + 1.5 * clamp(G.night || 0, 0, 1) : 0, 6, dt);
 }
 export const saveVit = () => ({ ...vit }); export const loadVit = o => { if (o) Object.assign(vit, o); };

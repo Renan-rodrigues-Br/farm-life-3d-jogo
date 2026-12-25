@@ -1,7 +1,7 @@
 // EatingSystem: o fazendeiro vai até a cadeira, senta e come garfada a garfada. Fora de casa, come em pé com a comida na mão.
 import * as THREE from 'three';
 import { G, emit, on, clamp, angDiff } from './core.js';
-import { take, ITEMS } from './inventory.js';
+import { takeFood, ITEMS } from './inventory.js';
 import { def } from './construction.js';
 import { vit, FOODS, at } from './survival.js';
 import { model, foodModel } from './assets.js';
@@ -31,7 +31,7 @@ function local(b) { const dx = G.px - b.x, dz = G.pz - b.z, c = Math.cos(b.ry), 
 function gain(e, n) { const f = FOODS[e.k]; for (const q in f) vit[q] = clamp(vit[q] + f[q] * n / N, 0, 100); e.left -= n; emit('vit'); }
 export function eat(k) {
   if (!FOODS[k] || G.cooking) { if (G.cooking) emit('toast', { t: 'Espere a comida ficar pronta.', kind: 'warn' }); return sfx('error'); }
-  const old = G.eating; if (old) { if (old.left) gain(old, old.left); if (old.plate) scene.remove(old.plate); } if (!take(k, 1)) return sfx('error');
+  const old = G.eating; if (old) { if (old.left) gain(old, old.left); if (old.plate) scene.remove(old.plate); } if (!takeFood(k, 1)) return sfx('error');
   const P = G.player, b = G.inside && def(G.inside).room ? G.inside : null, e = { k, b, t: 0, left: N, n: 0 }; emit('eat', k);
   if (G.vehicle.driving || G.mount) { gain(e, N); return sfx('eat'); }
   if (b && old?.seated) Object.assign(e, { seated: 1, path: [], side: old.side, seat: old.seat });

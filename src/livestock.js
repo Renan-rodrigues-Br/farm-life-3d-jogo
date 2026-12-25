@@ -64,7 +64,7 @@ export function careAll(b) {
 }
 /* ---- balõezinhos em cima do animal: fome, sede, produto pronto e carinho ---- */
 const tags = {}; function tagMat(k) { if (tags[k]) return tags[k]; const c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d'), t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; const bg = { fome: '#ffe2b8', sede: '#cfeaf8', amor: '#ffd9e2' }[k] || '#e3f4d8'; x.fillStyle = bg; x.strokeStyle = '#fffaf0'; x.lineWidth = 6; x.beginPath(); x.arc(48, 48, 42, 0, 7); x.fill(); x.stroke(); if (k === 'amor') { x.fillStyle = '#ff5e7a'; x.beginPath(); x.moveTo(48, 74); x.bezierCurveTo(10, 46, 26, 20, 48, 38); x.bezierCurveTo(70, 20, 86, 46, 48, 74); x.fill(); } else if (k === 'sede') { x.fillStyle = '#3f9fd8'; x.beginPath(); x.moveTo(48, 20); x.bezierCurveTo(76, 54, 66, 76, 48, 76); x.bezierCurveTo(30, 76, 20, 54, 48, 20); x.fill(); } else { const im = new Image(); im.onload = () => { x.drawImage(im, 14, 14, 68, 68); t.needsUpdate = true; }; im.src = thumb(k === 'fome' ? 'milho' : ITEMS[k].thumb); } return tags[k] = new THREE.SpriteMaterial({ map: t, depthTest: false }); }
-export function tag(h, y, near) { const k = h._love > 0 ? 'amor' : !near ? null : h.water < 25 ? 'sede' : h.food < 25 ? 'fome' : h.ready ? SPECIES[h.k].prod : null; if (!k) { if (h._tag) h._tag.visible = false; return; } if (!h._tag) { h._tag = new THREE.Sprite(tagMat(k)); h._tag.renderOrder = 8; scene.add(h._tag); } h._tag.material = tagMat(k); h._tag.visible = true; const s = k === 'amor' ? .42 + Math.sin(h._love * 9) * .05 : .4; h._tag.scale.setScalar(s); h._tag.position.set(h._o.position.x, h._o.position.y + y + .25 + (k === 'amor' ? (2 - h._love) * .18 : 0), h._o.position.z); }
+export function tag(h, y, near) { const k = h._love > 0 ? 'amor' : !near ? null : h.water < 25 ? 'sede' : h.food < 25 ? 'fome' : h.ready ? SPECIES[h.k].prod : null; if (!k) { if (h._tag) h._tag.visible = false; return; } if (!h._tag) { h._tag = new THREE.Sprite(tagMat(k)); h._tag.renderOrder = 8; scene.add(h._tag); } h._tag.material = tagMat(k); h._tag.visible = !G.indoor; const s = (k === 'amor' ? .42 + Math.sin(h._love * 9) * .05 : .36) * G.near(h._o.position); h._tag.scale.setScalar(s); h._tag.position.set(h._o.position.x, h._o.position.y + y + .25 + (k === 'amor' ? (2 - h._love) * .18 : 0), h._o.position.z); }
 G.tag = tag; export const untag = h => { if (h._tag) { scene.remove(h._tag); h._tag = null; } };
 const TALL = { vaca: 1.75, cavalo: 2.25, burro: 1.8, porco: .95, ovelha: 1.25, cabra: 1.35, pato: .65, coelho: .6 }, HALF_L = { vaca: .85, cavalo: .85, burro: .7, porco: .5, ovelha: .5, cabra: .45, pato: .2, coelho: .2 };
 /** o que dá para fazer com o animal mais perto: ordenhar, dar comida na mão ou carinho */
@@ -74,7 +74,7 @@ G.nearAnimal = (b, x, z) => {
   const f = foodOf(b); if (h.food < 70 && f) return { d: m, label: `Dar ${ITEMS[f].name.toLowerCase()} na mão: ${h.name}`, act: () => { stop(); if (!take(f, f === 'milho' ? 1 : 2)) return; h.food = Math.min(100, h.food + 35); h.mood = Math.min(100, h.mood + 6); h._love = 1.4; h._st = 'eat'; h._w = 1.6; sfx('eat'); emit('feed'); } };
   if (h.pet !== G.day) return { d: m, label: `Fazer carinho: ${h.name}`, act: () => { stop(); h.pet = G.day; h.mood = Math.min(100, h.mood + 18); h.prod = Math.min(1, h.prod + .2); h._love = 2; if (S.snd) sfx(S.snd, .6); G.prog.add(2); } }; return null;
 };
-const RATION = { palha: 3, milho: 8 }; const foodOf = b => (['cercadinho', 'chiqueiro'].includes(b.type) ? ['milho', 'palha'] : ['palha', 'milho']).find(k => inv[k] > (k === 'milho' ? 0 : 3));
+const RATION = { palha: 3, milho: 8 }; export const foodOf = b => (['cercadinho', 'chiqueiro'].includes(b.type) ? ['milho', 'palha'] : ['palha', 'milho']).find(k => inv[k] > (k === 'milho' ? 0 : 3));
 export const goods = b => Object.values(b.data.goods || {}).reduce((a, n) => a + n, 0) + (b.data.an || []).reduce((a, h) => a + (h.ready || 0), 0);
 // leite e lã ficam no animal até você (ou o tratador) tirar
 const MILK = { vaca: 'Ordenhar', cabra: 'Ordenhar', ovelha: 'Tosquiar' };
@@ -86,7 +86,7 @@ G.penAction = (b, lx, lz) => {
   const d = b.data, n = goods(b), D = def(b); if (n) { const k = Object.keys(d.goods || {})[0] || SPECIES[herd(b).find(h => h.ready).k].prod; return { label: `Recolher ${ITEMS[k].name.toLowerCase()} (${n})`, act: () => collect(b) }; }
   if (herd(b).length && (d.feed || 0) < 60 && foodOf(b)) return { label: `Pôr ${ITEMS[foodOf(b)].name.toLowerCase()} no cocho`, act: () => { feedPen(b); sfx('sow'); } };
   if (herd(b).length && (d.drink || 0) < 60 && G.water > 3) return { label: 'Encher bebedouro', act: () => { G.water = Math.max(0, G.water - 12); d.drink = 100; sfx('water'); emit('inv'); } };
-  return { label: herd(b).length ? 'Cuidar dos animais' : `${D.name} vazio: compre animais no mercado`, act: () => { G.penSel = b; emit('open', 'pen'); } };
+  return { label: herd(b).length ? ((d.feed || 0) < 40 && !foodOf(b) ? 'Sem ração: ver opções' : 'Cuidar dos animais') : `${D.name} vazio: compre animais no mercado`, act: () => { G.penSel = b; emit('open', 'pen'); } };
 };
 const UP = 1 / 480, dog = () => pets.some(p => p.k === 'cachorro') ? 1.1 : 1, cat = () => pets.some(p => p.k === 'gato') ? .8 : 1; G.petBoost = dog; G.petSave = cat;
 export function simLivestock(dt) {

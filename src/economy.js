@@ -1,6 +1,6 @@
 // EconomySystem: dinheiro, preços que variam por dia, loja, encomendas e compra de terrenos.
 import { G, emit, on, LOTS, money, clamp } from './core.js';
-import { ITEMS, inv, give, take, total, capacity } from './inventory.js';
+import { ITEMS, inv, give, take, room, fri, foodQty, fridgeCap, fridgeTotal, isHome } from './inventory.js';
 import { TOOLS, IMPLEMENTS } from './landcleaning.js';
 import { player } from './player.js';
 import { V, buyImplement, modernize } from './vehicle.js';
@@ -21,11 +21,13 @@ export function newDay() {
   const hasEgg = G.count('galinheiro') > 0; eco.orders = Array.from({ length: n }, (_, i) => { const pool = ['madeira', 'pedra', 'palha', 'milho', ...(hasEgg ? ['ovo', 'ovo'] : []), 'milho', ...['laranja', 'manga', 'goiaba'].filter(f => G.count('pe_' + f)), ...(G.prog.level > 1 ? ['girassol', 'rosa'] : []), ...(G.count('curral') ? ['leite', 'leite'] : []), ...(G.count('aprisco') ? ['la', 'leite_cabra'] : []), ...(G.count('cercadinho') ? ['ovo_pato'] : [])], k = pool[Math.random() * pool.length | 0], q = { madeira: 20, pedra: 16, palha: 40, milho: 24, ovo: 8, laranja: 12, manga: 10, goiaba: 12, girassol: 12, rosa: 8, leite: 10, la: 5, leite_cabra: 7, ovo_pato: 8 }[k] * (1 + Math.random() * Math.min(3, G.prog.level) * .6) | 0; return { who: WHO[(Math.random() * WHO.length) | 0], k, n: q, pay: Math.round(q * ITEMS[k].price * 1.65), xp: 25 + q }; }); emit('day');
 }
 export function fulfil(i) { const o = eco.orders[i]; if (!o || !take(o.k, o.n)) { sfx('error'); return; } eco.orders.splice(i, 1); eco.earn(o.pay); G.prog.add(o.xp); emit('order'); }
-const stock = (k, n) => { if (total() + n > capacity()) { emit('full'); return false; } give(k, n); };
+const stock = (k, n) => { if (room(k) < n) { emit('full', k); return false; } give(k, n); };
+// comida comprada vai direto para a geladeira de casa
+const pantry = (k, n) => { if (isHome(k)) return stock(k, n); if (fridgeTotal() + n > fridgeCap()) { emit('full', 'pao'); return false; } fri[k] += n; emit('inv'); };
 const lv = l => (l || 1) > G.prog.level ? `Nível ${l}` : '';
 export const SHOP = () => [
   { g: 'Plantio', items: [['milho', 10], ['milho', 50], ['girassol', 10], ['rosa', 10], ['cenoura', 10], ['tomate', 10], ['abobora', 10]].map(([k, n]) => { const C = CROPS[k]; return { id: k + n, name: `${n} ${k === 'rosa' ? 'mudas' : 'sementes'} de ${C.name.toLowerCase()}`, desc: `Tem ${inv[C.item]}. Pronto em cerca de ${Math.round(C.time / 60)} min com água, vende por ${money(ITEMS[k].price)}`, thumb: ITEMS[C.item].thumb, price: n * C.seed, buy: () => stock(C.item, n) }; }) },
-  { g: 'Comida', items: [['pao', 10], ['po_cafe', 8], ['farinha', 7], ['acucar', 6], ['arroz', 9], ['feijao', 10], ['leite', 26], ['ovo', 20], ['frango', 32], ['carne', 45], ['linguica', 38]].map(([k, p]) => ({ id: k, name: ITEMS[k].name, desc: `${FOODS[k] ? 'Pronto para comer: ' + gains(FOODS[k]) : 'Usa em: ' + (Object.keys(RECIPES).filter(r => RECIPES[r][k]).map(r => ITEMS[r].name.toLowerCase()).join(', ') || 'receitas')}. Tem ${inv[k]}`, thumb: ITEMS[k].thumb, price: p, buy: () => stock(k, 1) })) },
+  { g: 'Comida', items: [['pao', 10], ['po_cafe', 8], ['farinha', 7], ['acucar', 6], ['arroz', 9], ['feijao', 10], ['leite', 26], ['ovo', 20], ['frango', 32], ['carne', 45], ['linguica', 38]].map(([k, p]) => ({ id: k, name: ITEMS[k].name, desc: `${FOODS[k] ? 'Pronto para comer: ' + gains(FOODS[k]) : 'Usa em: ' + (Object.keys(RECIPES).filter(r => RECIPES[r][k]).map(r => ITEMS[r].name.toLowerCase()).join(', ') || 'receitas')}. Tem ${foodQty(k)}`, thumb: ITEMS[k].thumb, price: p, buy: () => pantry(k, 1) })) },
   { g: 'Pratos prontos', items: [['suco', 22], ['salada_frutas', 40], ['salada', 45], ['prato_feito', 60], ['hamburguer', 95], ['frango_assado', 70], ['churrasco', 120], ['galinhada', 85], ['feijoada', 110], ['pizza', 190], ['queijo', 95], ['bolo', 100]].map(([k, p]) => ({ id: 'p' + k, name: ITEMS[k].name, desc: `${gains(FOODS[k])}. Tem ${inv[k]}`, thumb: ITEMS[k].thumb, price: p, buy: () => stock(k, 1) })) },
   { g: 'Materiais', items: [['madeira', 20, 170], ['pedra', 20, 200]].map(([k, n, p]) => ({ id: 'm' + k, name: `${n} de ${ITEMS[k].name.toLowerCase()}`, desc: `Para as suas obras. Tem ${inv[k]}`, thumb: ITEMS[k].thumb, price: p, buy: () => stock(k, n) })) },
   { g: 'Para os animais', items: [{ id: 'fardo', name: '20 de palha', desc: `Comida para cabras, ovelhas, vacas e cavalos. Tem ${inv.palha}`, thumb: 'palha', price: 50, buy: () => stock('palha', 20) }] },

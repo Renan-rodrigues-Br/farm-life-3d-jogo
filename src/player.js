@@ -78,6 +78,8 @@ export const player = { owned: { foice: 1, machado: 1, picareta: 1, enxada: 1, s
 G.player = player; G.warp = (x, z, y) => warp(x, z, y); let cc, col, ring, lastStep = 0, vel = { x: 0, z: 0 }, ground = false, cool = 0;
 export const toolOf = s => { const o = Object.keys(TOOLS).filter(k => TOOLS[k].slot === s && player.owned[k]); return o[o.length - 1]; };
 export const curTool = () => toolOf(player.slot);
+/** escolhe direto, sem alternar (roda de ferramentas) */
+export function setSlot(i) { if (G.vehicle?.driving) return; if (i !== player.slot) { player.slot = i; G.hands = i < 0; player.swing = 0; G.reTool(); } sfx('tick'); emit('tool'); }
 export function selectTool(i) { if (i === 4 && player.slot === 4 && G.cycleSeed) G.cycleSeed(); if (i < -1 || i > 6 || G.vehicle?.driving) return; if (i === player.slot && i !== 4) i = -1; player.slot = i; G.hands = i < 0; player.swing = 0; G.reTool(); sfx('tick'); emit('tool'); }
 export function initPlayer(scene) {
   player.person = makePerson(); scene.add(player.person.obj); player.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()); col = world.createCollider(RAPIER.ColliderDesc.capsule(.52, .32), player.body); cc = world.createCharacterController(.02); cc.enableAutostep(.52, .15, false); cc.enableSnapToGround(.45); cc.setMaxSlopeClimbAngle(.95); cc.setApplyImpulsesToDynamicBodies(false);

@@ -14,7 +14,9 @@ import { initVehicle, updateVehicle, V, enter, exit, vpos, mountImpl, loadVehicl
 import { player, initPlayer, updatePlayer, warp, selectTool, curTool } from './player.js';
 import { cam, updateCamera, enterBuildCam, groundAt, setYaw, focus } from './camera.js';
 import { input, initInput, pollInput, endFrame } from './input.js';
-import { inv, take, ITEMS } from './inventory.js';
+import { inv, fri, take, ITEMS } from './inventory.js';
+import { updateWheel, initWheel } from './wheel.js';
+import { updateSupply, askFeed, reply } from './supply.js';
 import { eco, newDay, refuel, buyLot, buyTractor } from './economy.js';
 import { prog, initProgression, updateProgression } from './progression.js';
 import { initSky, updateSky, setWeather, W, DAY } from './daynight.js';
@@ -72,12 +74,13 @@ function interactions() {
 on('act', () => { if (G.mode === 'play' && cur?.act) { cur.act(); } });
 on('key', k => {
   if (G.mode === 'menu') return; if (k === 'Escape') { if (G.mode === 'build') build.ghost ? (build.ghost && UI.leaveBuild()) : UI.leaveBuild(); else if (UI.panelOpen()) UI.closePanel(); else UI.openPanel('menu'); }
-  if (k === 'KeyP') UI.panelOpen() ? UI.closePanel() : UI.openPanel('menu'); if (k === 'KeyB') G.mode === 'build' ? UI.leaveBuild() : G.mode === 'play' && UI.openPanel('build'); if (k === 'KeyI' || k === 'Tab') UI.panelOpen() ? UI.closePanel() : G.mode === 'play' && UI.openPanel('inv');
-  if (G.mode === 'build' && k === 'KeyR') rotateGhost(); if (G.mode === 'play') { const n = /^Digit([1-7])$/.exec(k); if (n) selectTool(n[1] - 1); if ((k === 'Digit0' || k === 'KeyX') && player.slot >= 0) selectTool(-1); if (k === 'KeyG') toggleAttach(); if (k === 'KeyC') UI.openPanel('comida'); if (k === 'KeyU') UI.openPanel('equipe'); if (k === 'KeyQ') toggleDown(); if (k === 'KeyH') callHorse(); }
+  if (k === 'KeyP') UI.panelOpen() ? UI.closePanel() : UI.openPanel('menu'); if (k === 'KeyB') G.mode === 'build' ? UI.leaveBuild() : G.mode === 'play' && UI.openPanel('build'); if (k === 'Tab' && UI.panelOpen()) UI.closePanel(); if (k === 'KeyV' && G.mode === 'play') UI.nextView(); if (k === 'KeyI') UI.panelOpen() ? UI.closePanel() : G.mode === 'play' && UI.openPanel('inv');
+  if (G.mode === 'build') { if (k === 'KeyR') rotateGhost(input.run ? -1 : 1); if (k === 'KeyT') focus.low = !focus.low; } if (G.mode === 'play') { const n = /^Digit([1-7])$/.exec(k); if (n) selectTool(n[1] - 1); if ((k === 'Digit0' || k === 'KeyX') && player.slot >= 0) selectTool(-1); if (k === 'KeyG') toggleAttach(); if (k === 'KeyC') UI.openPanel('comida'); if (k === 'KeyU') UI.openPanel('equipe'); if (k === 'KeyQ') toggleDown(); if (k === 'KeyH') callHorse(); }
 });
 on('midnight', () => { newDay(); emit('toast', { t: 'Novo dia: preços e encomendas atualizados' }); if (G.opts.regrow) for (let c = 0; c < veg.length; c++) if (inLotCell(c) && !veg[c] && Math.random() < .05) growWeed(c); emit('save'); });
 const pass = s => { for (; s > 0; s -= 1) { updateFarming(1); simAnimals(1); simLivestock(1); simOrchard(1); if (s % 3 < 1) simStaff(1); } };
 const fade = f => { const e = $('#fade'); e.classList.add('on'); G.mode = 'sleep'; emit('mode'); setTimeout(() => { f(); G.mode = 'play'; emit('mode'); emit('vit'); e.classList.remove('on'); save(true); }, 900); };
+G.viewAt = (x, z) => { focus.x = x; focus.z = z; focus.h = Math.min(focus.h, 19); };
 G.sleep = nap => fade(() => {
   if (nap) { G.hour = Math.min(19, G.hour + 2.5); pass(45); vit.rest = Math.min(100, vit.rest + 45); vit.food = Math.max(5, vit.food - 6); emit('toast', { t: 'Um cochilo e já dá para continuar' }); return; }
   const h = G.hour > 12 ? 24 - G.hour + 6 : 6 - G.hour; if (G.hour > 12) { G.day++; emit('midnight'); } G.hour = 6; pass(h / 24 * DAY * .75); vit.rest = 100; vit.food = Math.max(8, vit.food - 18); vit.hp = Math.min(100, vit.hp + 30); G.weather.next = 60 + Math.random() * 120; if (Math.random() < .7) setWeather('sol'); emit('toast', { t: `Bom dia! Dia ${G.day}` });
@@ -89,10 +92,10 @@ on('hired', b => { if (b) emit('toast', { t: 'Trabalhador contratado: ele termin
 let lastT = 0, fpsT = 0, fpsN = 0, menuA = 0;
 function frame(t) { requestAnimationFrame(frame); if (G.manual) return; const dt = Math.min(.05, (t - lastT) / 1000 || .016); lastT = t; tick(dt); renderFrame(scene, cam); if (G.mode === 'play' && G.opts.quality === 'auto' && !G.low && !document.hidden) { fpsT += dt; if (++fpsN >= 150) { if (fpsN / fpsT < 34) { G.autoLow = true; G.setQuality(); } fpsT = fpsN = 0; } } }
 export function tick(dt) {
-  pollInput(); const pause = G.mode === 'panel' && ['menu', 'reset'].includes(document.querySelector('#panel h2')?.textContent === 'Pausa' ? 'menu' : ''); const live = G.mode !== 'menu' && !pause && G.mode !== 'sleep'; if (!pause) G.time += dt;
-  if (live) { stepPhysics(dt); updatePlayer(dt); updateVehicle(dt); updateFarming(dt); updateAnimals(dt); updateConstruction(dt); updateOrchard(dt); updateStaff(dt); updateLivestock(dt); updateFamily(dt); updateVisitors(dt); updateTraffic(dt); updateProgression(); updateSave(dt); }
+  pollInput(); updateWheel(); if (G.wheel) dt *= .15; const pause = G.mode === 'panel' && ['menu', 'reset'].includes(document.querySelector('#panel h2')?.textContent === 'Pausa' ? 'menu' : ''); const live = G.mode !== 'menu' && !pause && G.mode !== 'sleep'; if (!pause) G.time += dt;
+  if (live) { stepPhysics(dt); updatePlayer(dt); updateVehicle(dt); updateFarming(dt); updateAnimals(dt); updateConstruction(dt); updateOrchard(dt); updateStaff(dt); updateSupply(dt); updateLivestock(dt); updateFamily(dt); updateVisitors(dt); updateTraffic(dt); updateProgression(); updateSave(dt); }
   if (G.mode === 'play') updateVitals(dt); updateInside(dt);
-  if (G.mode === 'play') { cur = interactions(); UI.setPrompt(cur); G.holding = null; if (cur?.hold && input.act) { G.holding = cur.at || cur.b || {}; G.holdAnim = cur.anim || 'hammer'; cur.hold(dt); } } else { cur = null; G.holding = null; UI.setPrompt(null); }
+  if (G.mode === 'play') { cur = interactions(); UI.setPrompt(G.eating || G.cooking ? null : cur); G.holding = null; if (cur?.hold && input.act) { G.holding = cur.at || cur.b || {}; G.holdAnim = cur.anim || 'hammer'; cur.hold(dt); } } else { cur = null; G.holding = null; UI.setPrompt(null); }
   if (G.mode === 'build') { if (input.tap) { const g = groundAt(input.tap[0], input.tap[1]); if (g) { if (build.ghost) { moveGhost(...g); if (input.tap[3] !== 'touch' && input.tap[2] === 0) confirmGhost(); } else pick(...g); } } else if (build.ghost && input.hover && !input.touch) { const g = groundAt(...input.hover); if (g) moveGhost(...g); } }
   if (G.mode === 'menu') { menuA += dt * .045; const a = .75 + Math.sin(menuA) * .35; cam.position.set(-6 + Math.sin(a) * 19, 6.4, 8 + Math.cos(a) * 19); cam.lookAt(-7, 2.6, 2); } else updateCamera(dt);
   G.fx = G.mode === 'build' ? focus.x : G.mode === 'menu' ? -5 : G.px; G.fz = G.mode === 'build' ? focus.z : G.mode === 'menu' ? 4 : G.pz;
@@ -101,7 +104,7 @@ export function tick(dt) {
 }
 function begin(sv) {
   LOTS.forEach((l, i) => { l.owned = sv ? sv.lots[i] : i === 0; }); for (const l of LOTS) if (l.owned && l.id) emit('lot', l);
-  if (sv) { loadTerrain(sv.H); startVegetation(sv.veg); eco.money = sv.money; eco.earned = sv.earned; eco.k = sv.k; eco.orders = sv.orders; delete sv.prog.add; Object.assign(prog, sv.prog); Object.assign(inv, sv.inv); G.water = sv.water; G.hour = sv.hour; G.day = sv.day; Object.assign(player.owned, sv.owned); player.slot = sv.slot; G.hands = sv.slot < 0; for (const b of sv.build) { const o = addBuilding(b.type, b.x, b.z, b.ry, b.stage, b); if (b.type === 'galinheiro' && o.done) loadBirds(o); if (def(o).pen && o.done) loadPen(o); } loadFarming(sv.farm); loadVehicle(sv.veh); setWeather(sv.weather); warp(sv.px, sv.pz, sv.py); loadVit(sv.vit); if (!sv.vit) inv.pao += 3; loadStaff(sv.staff); loadPets(sv.pets); loadFam(sv.fam); G.seed = sv.seed || 'milho'; G.reTool(); }
+  if (sv) { loadTerrain(sv.H); startVegetation(sv.veg); eco.money = sv.money; eco.earned = sv.earned; eco.k = sv.k; eco.orders = sv.orders; delete sv.prog.add; Object.assign(prog, sv.prog); Object.assign(inv, sv.inv); if (sv.fri) Object.assign(fri, sv.fri); G.water = sv.water; G.hour = sv.hour; G.day = sv.day; Object.assign(player.owned, sv.owned); player.slot = sv.slot; G.hands = sv.slot < 0; for (const b of sv.build) { const o = addBuilding(b.type, b.x, b.z, b.ry, b.stage, b); if (b.type === 'galinheiro' && o.done) loadBirds(o); if (def(o).pen && o.done) loadPen(o); } loadFarming(sv.farm); loadVehicle(sv.veh); setWeather(sv.weather); warp(sv.px, sv.pz, sv.py); loadVit(sv.vit); if (!sv.vit) inv.pao += 3; loadStaff(sv.staff); loadPets(sv.pets); loadFam(sv.fam); G.seed = sv.seed || 'milho'; G.reTool(); }
   else { startVegetation(null); inv.pao = 3; addBuilding('casa_velha', -9, 2, 0, 5); addBuilding('poco', 1, 3, .4, 5); addBuilding('carroca', -3.2, 10.6, .5, 1); newDay(); }
 }
 async function boot() {
@@ -110,11 +113,11 @@ async function boot() {
   const sv = await readSave(); if (sv?.opts) Object.assign(G.opts, sv.opts); G.setQuality(); await Promise.all([loadAssets(p => pr(p * .8)), initPhysics(), document.fonts?.load?.('800 40px "Baloo 2"').catch(() => {})]);
   makeThumbs(R); R.setClearColor(0, 1); pr(.86); initSky(scene); initTerrain(scene); initEffects(scene); initVegetation(scene); initGrass(scene); initFarming(scene); initConstruction(scene); initAnimals(scene); initSurvival(scene); initEating(scene); initStaff(scene); initLivestock(scene); initFamily(scene); initVisitors(scene); initTraffic(scene); initVehicle(scene); initPlayer(scene); scenery(); begin(sv); pr(.94);
   { const s = new THREE.Scene(); const g = new THREE.Mesh(new THREE.SphereGeometry(50, 16, 12), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 d;void main(){vec3 v=normalize(d);vec3 c=v.y>0.?mix(vec3(.85,.92,.95),vec3(.2,.42,.75),pow(max(v.y,0.),.6)):vec3(.2,.2,.1);c+=vec3(5.,4.4,3.4)*pow(max(dot(v,normalize(vec3(.4,.7,.3))),0.),60.);gl_FragColor=vec4(c,1.);\n#include <encodings_fragment>\n}' })); s.add(g); const p = new THREE.PMREMGenerator(R), e = p.fromScene(s).texture; MAT.metal.envMap = MAT.glass.envMap = e; MAT.metal.needsUpdate = MAT.glass.needsUpdate = true; p.dispose(); }
-  initInput($('#c')); UI.initTouch(); initSave(); initProgression(); UI.initUI(); resize(); addEventListener('resize', resize); emit('mode'); updateSky(.016, cam.position, false); R.compile(scene, cam); pr(1); PF.loaded();
+  initInput($('#c')); UI.initTouch(); initWheel(); initSave(); initProgression(); UI.initUI(); resize(); addEventListener('resize', resize); emit('mode'); updateSky(.016, cam.position, false); R.compile(scene, cam); pr(1); PF.loaded();
   document.body.classList.add('ready'); $('#play').textContent = sv ? 'Continuar' : 'Começar'; $('#play').hidden = false; $('#new').hidden = !sv; if (sv) $('#info').textContent = `Dia ${sv.day}, ${money(sv.money)}`;
   const go = () => { initAudio(); G.mode = 'play'; emit('mode'); setYaw(sv ? 0 : -.28, .24); document.body.classList.add('playing'); sfx('stage'); PF.playing(true); UI.hotbar(); }; $('#play').onclick = go; $('#new').onclick = () => { go(); UI.openPanel('reset'); };
   on('mode', () => PF.playing(G.mode === 'play' || G.mode === 'build')); on('built', () => PF.happy()); requestAnimationFrame(frame);
 }
 boot().catch(e => { console.error(e); $('#err').textContent = 'Não foi possível abrir o jogo neste navegador: ' + e.message; });
-document.addEventListener('visibilitychange', () => suspend(document.hidden)); G.tick = tick; G.upgradeCoop = upgradeCoop; G.api = { spawnVisitor, spawnClient, pets, animals, addAnimal, buyAnimal, adopt, mount, dismount, horses, callHorse, fam, vit, staff, hireStaff, conf, list, def, V, eco, inv, prog, player, crops, list, input, warp, enter, exit, setYaw, UI, addBuilding, updateFarming, simAnimals, readSave, setWeather, cam, world: () => world };
+document.addEventListener('visibilitychange', () => suspend(document.hidden)); G.tick = tick; G.upgradeCoop = upgradeCoop; G.api = { fri, reply, conf, spawnVisitor, spawnClient, pets, animals, addAnimal, buyAnimal, adopt, mount, dismount, horses, callHorse, fam, vit, staff, hireStaff, conf, list, def, V, eco, inv, prog, player, crops, list, input, warp, enter, exit, setYaw, UI, addBuilding, updateFarming, simAnimals, readSave, setWeather, cam, world: () => world };
 if (new URLSearchParams(location.search).has('debug')) window.FL = G;

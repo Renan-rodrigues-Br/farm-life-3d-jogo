@@ -29,7 +29,7 @@ G.coopAction = b => {
   if (n) return { label: `Recolher ${n} ${n > 1 ? 'ovos' : 'ovo'}`, act: () => { const g = give('ovo', n, [b.x, b.z]); d.eggs.splice(0, g); sfx('pop'); emit('egg', g); } };
   if (d.feed < 60 && inv.milho > 0 && d.birds.length) return { label: 'Pôr milho no cocho', act: () => { const k = Math.min(6, inv.milho); take('milho', k); d.feed = Math.min(100, d.feed + k * 14); sfx('sow'); emit('feed'); } };
   if (d.drink < 60 && G.water > 3 && d.birds.length) return { label: 'Encher bebedouro', act: () => { G.water = Math.max(0, G.water - 8); d.drink = 100; sfx('water'); emit('inv'); } };
-  return { label: d.birds.length ? 'Cuidar das galinhas' : 'Galinheiro vazio: compre no mercado', act: () => { G.coopSel = b; emit('open', 'coop'); } };
+  return { label: d.birds.length ? (d.feed < 40 && !inv.milho ? 'Sem milho: ver opções' : 'Cuidar das galinhas') : 'Galinheiro vazio: compre no mercado', act: () => { G.coopSel = b; emit('open', 'coop'); } };
 };
 const UP = 1 / 480;
 /** sem comida ou água o animal enfraquece devagar (cerca de 2 dias e meio de jogo) e só então morre; comendo, ele se recupera */

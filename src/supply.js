@@ -1,0 +1,37 @@
+// SupplySystem: compra de emergência, entregue na hora e bem mais cara que no mercado.
+// Vale para o material que falta na obra, ração e sementes; os funcionários pedem a sua autorização.
+import { G, emit, money } from './core.js';
+import { inv, give, ITEMS, room } from './inventory.js';
+import { list, def } from './construction.js';
+import { foodOf } from './livestock.js';
+import { eco } from './economy.js';
+import { CROPS } from './farming.js';
+import { sfx } from './audio.js';
+
+export const EXPRESS = { madeira: 18, pedra: 21, milho: 24, palha: 5 }, PER_FEED = 1.7;
+const up5 = v => Math.ceil(v / 5) * 5;
+/* ---- ração ---- */
+const herd = b => b.data.birds || b.data.an || []; export const hasFeed = b => b.data.birds ? inv.milho > 0 : !!foodOf(b);
+export const feedCost = b => up5((100 - (b.data.feed || 0)) * PER_FEED);
+/** abrigos com o cocho baixo e sem nada no estoque para pôr nele */
+export const starving = (lim = 40) => list.filter(b => b.done && herd(b).length && !b.data.paid && (b.data.feed || 0) < lim && !hasFeed(b));
+export function buyFeed(b) { if (!eco.spend(feedCost(b))) return false; b.data.feed = 100; b.data.paid = 0; sfx('sow'); emit('feed'); emit('toast', { t: 'Ração entregue: cocho cheio' }); emit('save'); return true; }
+/* ---- materiais que faltam ---- */
+export const lackCost = L => (L.madeira || 0) * EXPRESS.madeira + (L.pedra || 0) * EXPRESS.pedra;
+/** abre a oferta de compra do que falta; `then` conclui a entrega */
+G.offerLack = (title, need, rs, then) => { const L = { madeira: Math.max(0, need.madeira - inv.madeira), pedra: Math.max(0, need.pedra - inv.pedra) }; if (!L.madeira && !L.pedra) return false; sfx('tick'); G.lack = { title, L, rs: rs || 0, then }; emit('open', 'falta'); return true; };
+export function buyLack() { const q = G.lack, c = lackCost(q.L); if (eco.money < c + q.rs) return eco.spend(c + q.rs); if (!eco.spend(c)) return false; for (const k in q.L) inv[k] += q.L[k]; emit('inv'); G.lack = null; q.then(); emit('save'); return true; }
+export function buyExpress(k, n) { if (room(k) < n) return emit('full', k); if (eco.spend(n * EXPRESS[k])) { give(k, n); emit('save'); } }
+/* ---- pedidos dos funcionários: um cartão pequeno com sim ou não ---- */
+export let ask = null; const quiet = {}; let left = 0;
+function put(o) { if (ask || (quiet[o.key] || 0) > G.time || G.mode !== 'play' || G.eating) return; ask = o; left = 40; sfx('bell', .5); emit('ask', o); }
+export function reply(yes) { const o = ask; if (!o) return; if (yes && eco.money < o.cost) return eco.spend(o.cost); ask = null; quiet[o.key] = G.time + (yes ? 20 : 150); emit('ask', null); if (yes) o.yes(); }
+export function updateSupply(dt) { if (ask && G.mode === 'play') { if (ask.off?.()) { ask = null; emit('ask', null); } else if ((left -= dt) < 0) reply(false); } }
+const names = L => { const n = [...new Set(L.map(b => def(b).name.toLowerCase()))]; return n.length > 1 ? n.slice(0, -1).join(', ') + ' e ' + n[n.length - 1] : n[0]; };
+/** o tratador não achou comida: compra sozinho, se combinado, ou pergunta. A ração paga ele mesmo leva até o cocho */
+export function askFeed(w, auto) {
+  const L = starving(); if (!L.length) return; const cost = L.reduce((a, b) => a + feedCost(b), 0), go = () => { let s = 0; for (const b of L) if (list.includes(b) && !b.data.paid) { const c = feedCost(b); if (eco.money < c) continue; eco.money -= c; s += c; b.data.paid = 1; } if (s) { emit('money', -s); sfx('coin'); emit('work', { who: w.name, text: `comprou ração por ${money(s)}` }); emit('save'); } };
+  if (auto) { if (eco.money >= cost && !((quiet.auto || 0) > G.time)) { quiet.auto = G.time + 10; go(); } return; }
+  put({ key: 'feed', who: w.name, text: `Acabou a ração: ${names(L)}. Quer que eu compre para alimentar os animais?`, cost, yes: go, off: () => !starving().length });
+}
+export function askSeeds(w) { const C = CROPS[w.crop], n = 30, cost = n * C.seed * 2; put({ key: 'seed' + w.crop, who: w.name, text: `Acabaram as sementes de ${C.name.toLowerCase()}. Compro ${n} para continuar plantando?`, cost, yes: () => { if (room(C.item) < n) return emit('full', C.item); if (eco.spend(cost)) { give(C.item, n, [w.x, w.z]); emit('save'); } }, off: () => inv[C.item] > 0 }); }

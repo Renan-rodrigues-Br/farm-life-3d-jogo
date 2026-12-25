@@ -49,6 +49,6 @@ export function updateVisitors(dt) {
   const o = v.p.obj; v.t += dt; let sp = 0; const d = Math.hypot(G.px - v.x, G.pz - v.z), l = LOTS[0]; let g = null;
   if (v.st === 'vem') g = v.z > 25 ? [l.gateX, 24] : d > 2.4 && !G.inside ? [G.px, G.pz] : null; else g = v.z < 24 ? [l.gateX, 25] : [l.gateX - 14, 35];
   if (g) { const a = Math.atan2(g[0] - v.x, g[1] - v.z); let go = a; for (const q of [0, .6, -.6, 1.2, -1.2, 1.9, -1.9]) { const c = cell(v.x + Math.sin(a + q) * 1.1, v.z + Math.cos(a + q) * 1.1); if (c < 0 || !blocked[c]) { go = a + q; break; } } sp = v.st === 'vem' ? clamp(1 + d * .35, 2, 4.2) : 2.4; v.x += Math.sin(go) * sp * dt; v.z += Math.cos(go) * sp * dt; v.ry += angDiff(v.ry, go) * Math.min(1, dt * 7); } else v.ry += angDiff(v.ry, Math.atan2(G.px - v.x, G.pz - v.z)) * Math.min(1, dt * 6);
-  o.visible = d < 90; o.position.set(v.x, height(v.x, v.z), v.z); o.rotation.y = v.ry; v.m.position.y = 2.25 + Math.sin(v.t * 4) * .06; v.p.pose(sp ? 'walk' : 'idle', dt, sp);
+  o.visible = d < 90; o.position.set(v.x, height(v.x, v.z), v.z); o.rotation.y = v.ry; { const q = G.near(o.position); v.m.scale.setScalar(.55 * q); v.m.position.y = 1.98 + .27 * q + Math.sin(v.t * 4) * .05; v.m.material.opacity = G.indoor ? 0 : 1; } v.p.pose(sp ? 'walk' : 'idle', dt, sp);
   if (v.st === 'vem' && v.t > 100 && G.mode === 'play') { emit('toast', { t: `${v.name} cansou de esperar e foi embora` }); leave(); } if (v.st === 'vai' && (v.t > 40 || v.z > 34)) { scene.remove(o); v = null; }
 }
