@@ -13,7 +13,7 @@ import { list, def, bestHome } from './construction.js';
 import { ready, pickFruit } from './orchard.js';
 import { eco, price, sellable } from './economy.js';
 import { pens, penJob, collect, feedPen, animals } from './livestock.js';
-import { starving, askFeed, askSeeds } from './supply.js';
+import { starving, askFeed, askSeeds, askSale } from './supply.js';
 import { sfx } from './audio.js';
 
 export const ROLES = {
@@ -47,7 +47,7 @@ let who = 'Jéssica'; export const cand = () => staff.some(w => w.name === who) 
 export function dress(w, o) { dropRig(w); w.look = { ...w.look, ...o }; scene.remove(w._p.obj); const r = w._ry; body(w); w._ry = r; w._tn = undefined; emit('save'); }
 
 export const staff = []; let scene, uid = 1;
-export const conf = { auto: true, restock: true, autofeed: false, news: true, campo: 150, meu: true, keep: 10, sell: { trigo: false, feijao: false, arroz: false, cafe_grao: true, cana: true, bife: false, linguica_frita: false, milho: true, ovo: true, girassol: true, rosa: true, laranja: true, manga: true, goiaba: true, palha: false, leite: true, leite_cabra: true, la: true, ovo_pato: true, adubo: true, queijo: false, cenoura: true, tomate: true, abobora: true, carne: false, frango: false, linguica: false, goiabada: false, doce_leite: false, pizza: false, madeira: false, pedra: false, pamonha: false, bolo: false } };
+export const conf = { auto: true, restock: true, autofeed: false, news: true, campo: 150, meu: true, askSell: true, keep: 10, sell: { trigo: false, feijao: false, arroz: false, cafe_grao: true, cana: true, bife: false, linguica_frita: false, milho: true, ovo: true, girassol: true, rosa: true, laranja: true, manga: true, goiaba: true, palha: false, leite: true, leite_cabra: true, la: true, ovo_pato: true, adubo: true, queijo: false, cenoura: true, tomate: true, abobora: true, carne: false, frango: false, linguica: false, goiabada: false, doce_leite: false, pizza: false, madeira: false, pedra: false, pamonha: false, bolo: false } };
 export const initStaff = s => { scene = s; on('midnight', payday); };
 export const home = () => { const b = bestHome(); if (!b) return [0, 20]; const e = def(b).tier > 1 ? def(b).d / 2 + 1.2 : 6; const c = Math.cos(b.ry), s = Math.sin(b.ry); return [b.x + 2.4 * c + e * s, b.z - 2.4 * s + e * c]; };
 function body(w) { w.look ||= { ...(PEOPLE_W[w.name] || PEOPLE_W['Tião']) }; w._p = G.makePerson(w.look); w._ry = 0; scene.add(w._p.obj); }
@@ -92,13 +92,20 @@ function tratador(w, dt) {
   if (j.k === 'comprada') { d.feed = 100; d.paid = 0; emit('feed'); } else if (j.k === 'racao') feedPen(j.b); else if (j.k === 'produtos') n = collect(j.b); else if (j.k === 'ovos') { const g = n = give('ovo', d.eggs.length, [j.b.x, j.b.z]); d.eggs.splice(0, g); if (g) emit('egg', g); } else if (j.k === 'milho') { const q = Math.min(6, inv.milho); if (take('milho', q)) { d.feed = Math.min(100, d.feed + q * 14); emit('feed'); } } else d.drink = 100; if (n) did(w, j.k, n, ['ovos', 'milho'].includes(j.k) ? '' : nm); w._job = null; w._wait = .5;
 }
 const spare = () => { const r = {}; let n = 0; for (const k of sellable) if (conf.sell[k]) { const q = Math.max(0, inv[k] - (k === 'milho' ? conf.keep : k === 'ovo' ? 4 : 0)); if (q) { r[k] = q; n += q; } } return [r, n]; };
+/** você decidiu: separa os produtos e o vendedor fecha a venda */
+export function orderSale(w, q) { if (w._ph !== 'venda') return; w.bag = {}; for (const k in q) { const n = Math.min(q[k], inv[k]); if (n > 0 && take(k, n)) w.bag[k] = n; } w._t = 0; w._kept = spare()[1]; }
+export const saleList = () => { const [r] = spare(); return sellable.filter(k => inv[k] > 0).sort((a, b) => (r[b] ? 1 : 0) - (r[a] ? 1 : 0)).map(k => [k, r[k] || 0]); };
 const route = w => { const l = LOTS.find(l => w._hx >= l.x0 && w._hx <= l.x1) || LOTS[0]; return [[l.gateX, 25], [l.gateX, 34], [MARKET.x - 2, 37.5], [MARKET.x - 2, MARKET.z - 4.6]]; };
 function vendedor(w, dt) {
   w._ph ??= w.bag ? 'ida' : w.cash ? 'volta' : 'casa';
-  if (w._ph === 'casa') { const [x, z] = home(); w._hx = x; if (!walk(w, x, z, dt, 3, .6)) { w.st = 'Voltando ao ponto'; return; } w._w = (w._w || 0) + dt; const [r, n] = spare(); w.st = n ? 'Separando produtos' : 'Esperando produtos'; idle(w, dt); if (n && w._w > (n >= 20 ? 3 : 25)) { let left = 60; w.bag = {}; for (const k of Object.keys(r).sort((a, b) => price(b) - price(a))) { const q = Math.min(left, r[k]); if (q > 0 && take(k, q)) { w.bag[k] = q; left -= q; } } w._w = 0; w._ph = 'ida'; w._i = 0; w._r = route(w); tell(w, `saiu para vender ${60 - left} itens`); emit('staff'); } return; }
+  if (w._ph === 'casa') { const [x, z] = home(); w._hx = x; if (!walk(w, x, z, dt, 3, .6)) { w.st = 'Voltando ao ponto'; return; } w._w = (w._w || 0) + dt; const [r, n] = spare(); w.st = n > (conf.askSell ? w._kept || 0 : 0) ? 'Separando produtos' : 'Esperando produtos'; idle(w, dt); const more = n - (conf.askSell ? Math.min(w._kept || 0, n) : 0); if (more > 0 && w._w > (more >= 20 ? 3 : conf.askSell && w._kept ? 90 : 25)) { if (conf.askSell) { w.bag = {}; w._w = 0; w._ph = 'ida'; w._i = 0; w._r = route(w); w._order = null; w._wt = 0; tell(w, 'foi ao mercado'); emit('staff'); return; } let left = 60; w.bag = {}; for (const k of Object.keys(r).sort((a, b) => price(b) - price(a))) { const q = Math.min(left, r[k]); if (q > 0 && take(k, q)) { w.bag[k] = q; left -= q; } } w._w = 0; w._ph = 'ida'; w._i = 0; w._r = route(w); tell(w, `saiu para vender ${60 - left} itens`); emit('staff'); } return; }
   if (w._ph === 'ida') { w._hx ??= home()[0]; w._r ||= route(w); w._i ??= 0; w.st = 'Indo ao mercado'; if (walk(w, ...w._r[w._i], dt, 3.3, .7) && ++w._i >= w._r.length) { w._ph = 'venda'; w._t = 0; } return; }
+  if (w._ph === 'venda' && conf.askSell && !Object.keys(w.bag || {}).length) {
+    w.st = 'No mercado: esperando você dizer quanto vender'; idle(w); w._ry = 0; if (G.mode === 'play') w._wt = (w._wt || 0) + dt; const [r, n] = spare(), back = () => { w.bag = null; w._ph = 'volta'; w._i = 2; w._nap = 1; w._kept = n; tell(w, 'voltou sem vender'); }; if (!n || w._wt > 240) return back();
+    askSale(w, n, Object.keys(r).reduce((a, k) => a + r[k] * price(k), 0), { here: () => staff.includes(w) && w._ph === 'venda', all: () => orderSale(w, spare()[0]), pick: () => { G.seller = w; G.saleQ = null; emit('open', 'venda'); }, no: back }); return;
+  }
   if (w._ph === 'venda') { w.st = 'Vendendo no mercado'; if (!act(w, dt, 6, 'idle')) return; let v = 0; for (const k in w.bag) { const q = w.bag[k] * price(k); v += q; emit('sold', { k, n: w.bag[k], v: q }); } w.bag = null; w.cash = v; tell(w, `vendeu tudo por ${money(v)}`); if (conf.restock) restock(w); if (w.seeds) tell(w, 'comprou sementes no mercado'); w._ph = 'volta'; w._i = 2; return; }
-  if (w._ph === 'volta') { w._hx ??= home()[0]; w._r ||= route(w); w._i ??= 2; w.st = `Voltando com ${money(w.cash)}`; if (w._i >= 0) { if (walk(w, ...w._r[w._i], dt, 3.3, .7)) w._i--; return; } const [x, z] = home(); if (walk(w, x, z, dt, 3.3, .8)) { const c = w.cash; w.cash = 0; eco.earn(c); tell(w, `trouxe ${money(c)} do mercado`); if (w.seeds) { for (const k in w.seeds) give(k, w.seeds[k], [w.x, w.z]); w.seeds = null; } w._ph = 'casa'; w._w = 0; emit('staff'); emit('save'); } }
+  if (w._ph === 'volta') { w._hx ??= home()[0]; w._r ||= route(w); w._i ??= 2; w.st = w.cash ? `Voltando com ${money(w.cash)}` : 'Voltando do mercado'; if (w._i >= 0) { if (walk(w, ...w._r[w._i], dt, 3.3, .7)) w._i--; return; } const [x, z] = home(); if (walk(w, x, z, dt, 3.3, .8)) { const c = w.cash; w.cash = 0; if (c) { eco.earn(c); tell(w, `trouxe ${money(c)} do mercado`); } if (w.seeds) { for (const k in w.seeds) give(k, w.seeds[k], [w.x, w.z]); w.seeds = null; } w._ph = 'casa'; w._w = 0; w._nap = 0; emit('staff'); emit('save'); } }
 }
 function restock(w) { for (const crop of new Set([...staff.filter(p => canDo(p).plantar).map(p => p.crop), ...zones.map(z => z.crop)])) { const C = CROPS[crop], n = 30; if (inv[C.item] + (w.seeds?.[C.item] || 0) < 15 && w.cash >= n * C.seed) { w.cash -= n * C.seed; w.seeds = { ...w.seeds, [C.item]: (w.seeds?.[C.item] || 0) + n }; } } }
 function idle(w) { w._pose = 'idle'; }
