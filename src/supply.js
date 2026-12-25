@@ -1,7 +1,7 @@
 // SupplySystem: compra de emergência, entregue na hora e bem mais cara que no mercado.
 // Vale para o material que falta na obra, ração e sementes; os funcionários pedem a sua autorização.
 import { G, emit, money } from './core.js';
-import { inv, give, ITEMS, room } from './inventory.js';
+import { inv, give, ITEMS, room, henFeed } from './inventory.js';
 import { list, def } from './construction.js';
 import { foodOf } from './livestock.js';
 import { eco } from './economy.js';
@@ -11,7 +11,7 @@ import { sfx } from './audio.js';
 export const EXPRESS = { madeira: 18, pedra: 21, milho: 24, palha: 5 }, PER_FEED = 1.7;
 const up5 = v => Math.ceil(v / 5) * 5;
 /* ---- ração ---- */
-const herd = b => b.data.birds || b.data.an || []; export const hasFeed = b => b.data.birds ? inv.milho > 0 : !!foodOf(b);
+const herd = b => b.data.birds || b.data.an || []; export const hasFeed = b => b.data.birds ? !!henFeed() : !!foodOf(b);
 export const feedCost = b => up5((100 - (b.data.feed || 0)) * PER_FEED);
 /** abrigos com o cocho baixo e sem nada no estoque para pôr nele */
 export const starving = (lim = 40) => list.filter(b => b.done && herd(b).length && !b.data.paid && (b.data.feed || 0) < lim && !hasFeed(b));

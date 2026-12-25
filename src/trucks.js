@@ -56,7 +56,7 @@ export function leave() {
 /** estacionado dentro de um terreno seu */
 export const atFarm = t => !!ownedAt(t.x, t.z, .5);
 export const atDock = t => t.x > CITY.x0 + 2 && t.x < CITY.x1 && t.z > 13 && t.z < 31;
-export const FUEL = 3; export const pumps = [[6, 46.5], [89.5, 30.5]];
+export const FUEL = 3; export const pumps = [[6, 46.5], [89.5, 31.5]];
 export function refuelTruck(t) { const n = Math.ceil(t.T.tank - t.fuel), c = Math.min(n * FUEL, Math.floor(G.eco.money / FUEL) * FUEL); if (n < 1) return; if (c < FUEL) return G.eco.spend(FUEL); G.eco.spend(c); t.fuel = Math.min(t.T.tank, t.fuel + c / FUEL); sfx('water'); emit('toast', { t: `Abastecido: ${Math.round(c / FUEL)} L por ${money(c)}` }); emit('save'); }
 /** lugar livre perto da porteira para entregar ou rebocar um caminhão */
 export function bay(t) { const L = LOTS.filter(l => l.owned), T = TRUCKS[t]; for (const l of L) for (let i = 0; i < 24; i++) { const x = l.gateX + [6.5, -6.5, 10.5, -10.5, 14.5, -14.5][i % 6], z = l.south ? l.z0 + 7 + (i / 6 | 0) * 6 : l.z1 - 7 - (i / 6 | 0) * 6, ry = l.south ? Math.PI : 0; if (trucks.some(o => Math.hypot(o.x - x, o.z - z) < 7)) continue; const h = world.intersectionWithShape({ x, y: height(x, z) + 1.2, z }, { x: 0, y: Math.sin(ry / 2), z: 0, w: Math.cos(ry / 2) }, new RAPIER.Cuboid(T.W / 2 + .3, .5, (T.front - T.back) / 2 + .3), undefined, undefined, undefined, undefined, c => c !== G.ground); if (!h) return [x, z, ry]; } const l = L[0]; return [l.gateX, l.south ? l.z0 + 6 : l.z1 - 6, l.south ? Math.PI : 0]; }

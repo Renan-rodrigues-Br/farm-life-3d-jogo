@@ -17,7 +17,7 @@ const pickOne = a => a[Math.random() * a.length | 0], WHO = ['Restaurante Centra
 export function cityDay() {
   city.day = G.day; for (const k of CARGO) { const o = city.dem[k], want = Math.max(50, Math.round((.55 + Math.random() * .95) * 6500 / ITEMS[k].price / 25) * 25); city.dem[k] = { want, got: Math.round((o?.got || 0) * .15), m: +(1.12 + Math.random() * .34).toFixed(2) }; }
   for (const d of [...city.deals]) if (G.day > d.due) { city.deals.splice(city.deals.indexOf(d), 1); const v = Math.min(eco.money, Math.round(d.pay * d.left / d.n * FINE)); eco.money -= v; emit('money', -v); emit('toast', { t: `Contrato vencido com ${d.who}. Multa: ${money(v)}`, kind: 'warn' }); }
-  const cap = Math.max(300, ...trucks.map(t => t.T.cap)), can = CARGO.filter(k => ITEMS[k].price > 5 && !['madeira', 'pedra', 'palha'].includes(k) && (inv[k] > 0 || ['milho', 'trigo', 'tomate', 'cenoura'].includes(k)));
+  const cap = Math.max(300, ...trucks.map(t => t.T.cap)), can = CARGO.filter(k => ITEMS[k].price > 5 && !['madeira', 'pedra', 'palha'].includes(k) && !/^racao/.test(k) && (inv[k] > 0 || ['milho', 'trigo', 'tomate', 'cenoura'].includes(k)));
   city.offers = Array.from({ length: 3 }, () => { const k = pickOne(can), n = clamp(Math.round(cap * (.25 + Math.random() * .6) * Math.min(1, 14 / ITEMS[k].price) / 25) * 25, 50, 2500); return { id: city.uid++, who: pickOne(WHO), k, n, left: n, pay: Math.round(n * ITEMS[k].price * (1.5 + Math.random() * .25)), days: 2 + (Math.random() * 3 | 0) }; });
 }
 export const cityPrice = k => { const d = city.dem[k]; return Math.max(1, Math.round(ITEMS[k].price * d.m * (d.got < d.want ? 1 : .55))); };
@@ -48,7 +48,7 @@ export function initCity(s) {
   const ln = new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: .85, depthWrite: false }), bar = (cx, cz, w, d) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), ln); o.position.set(cx, .245, cz); o.renderOrder = 1; scene.add(o); }; for (const [cx, cz] of CITY.dock) { bar(cx - 1.95, cz, .14, 9.4); bar(cx + 1.95, cz, .14, 9.4); bar(cx, cz - 4.7, 4, .14); bar(cx, cz + 4.7, 4, .14); }
   const L = [{ man: 1, hue: 205 }, { hair: 'cabelo_rabo', tint: '#3a2016', hue: 205 }, { man: 1, hue: 205, pants: 1 }]; L.forEach((k, i) => { const p = G.makePerson(k), c = model('plataforma'); c.visible = false; scene.add(p.obj, c); crew.push({ i, p, c, v: cargoView(c, SLOT8, .86), load: {}, x: 92 + i * 9, z: 16.2, hx: 92 + i * 9, hz: 16.2, _ry: 0, st: 'casa' }); });
 }
-const pumpXZ = [88.2, 30.5];
+const pumpXZ = [88.2, 31.5];
 const busy = () => trucks.find(t => t.un?.on && atDock(t) && !t.driving && kg(t.load) > 0);
 function work(w, dt) {
   w._sp = 0; w.act = false; const t = w.t;

@@ -48,4 +48,4 @@ export const gateway = (l, x, z, w = 2.2, d = 5) => Math.abs(x - l.gateX) < w &&
 export const ownedAt = (x, z, m = 0) => { const l = lotAt(x, z, m); return l && l.owned ? l : null; };
 export const MARKET = { x: 16, z: 50 };
 /** mercado da cidade, no fim da estrada: pátio, doca de descarga e bairro ao fundo */
-export const CITY = { x: 101, z: 8, x0: 86, x1: 114, z0: -11, z1: 34, gate: 101, dock: [[94.5, 21], [101, 21], [107.5, 21]], doors: [[93.5, 14.4], [101, 14.4], [108.5, 14.4]] };
+export const CITY = { x: 101, z: 8, x0: 84, x1: 114, z0: -11, z1: 34, gate: 101, dock: [[94.5, 21], [101, 21], [107.5, 21]], doors: [[93.5, 14.4], [101, 14.4], [108.5, 14.4]] };

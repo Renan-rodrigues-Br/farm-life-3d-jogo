@@ -12,6 +12,7 @@ export const ITEMS = {
   bife: { name: 'Bife acebolado', price: 48, thumb: 'bife' }, linguica_frita: { name: 'Linguiça frita', price: 42, thumb: 'linguica_frita' }, ovo_cozido: { name: 'Ovos cozidos', price: 0, thumb: 'ovo_cozido' }, coalhada: { name: 'Coalhada', price: 0, thumb: 'coalhada' }, semente_torrada: { name: 'Sementes de girassol torradas', price: 0, thumb: 'semente_torrada' },
   cafe_grao: { name: 'Café em grão', price: 12, thumb: 'cafe_grao' }, cana: { name: 'Cana', price: 7, thumb: 'cana' }, sem_feijao: { name: 'Semente de feijão', price: 0, thumb: 'sem_feijao' }, sem_arroz: { name: 'Semente de arroz', price: 0, thumb: 'sem_arroz' }, sem_cafe: { name: 'Muda de café', price: 0, thumb: 'sem_cafe' }, sem_cana: { name: 'Muda de cana', price: 0, thumb: 'sem_cana' },
   trigo: { name: 'Trigo', price: 8, thumb: 'trigo' }, sem_trigo: { name: 'Semente de trigo', price: 0, thumb: 'sem_trigo' },
+  racao_aves: { name: 'Ração de aves', price: 4, thumb: 'racao_aves' }, racao_gado: { name: 'Ração de gado', price: 3, thumb: 'racao_gado' }, racao_cavalo: { name: 'Ração de cavalo', price: 3, thumb: 'racao_cavalo' }, racao_suina: { name: 'Ração suína', price: 4, thumb: 'racao_suina' }, racao_coelho: { name: 'Ração de coelho', price: 3, thumb: 'racao_coelho' }, racao_cao: { name: 'Ração de cachorro', price: 5, thumb: 'racao_cao' }, racao_gato: { name: 'Ração de gato', price: 5, thumb: 'racao_gato' }, suplemento: { name: 'Suplemento', price: 12, thumb: 'suplemento' }, remedio: { name: 'Remédio veterinário', price: 20, thumb: 'remedio' },
   po_cafe: { name: 'Pó de café', price: 0, thumb: 'po_cafe' }, pao: { name: 'Pão', price: 0, thumb: 'pao' }, cafe: { name: 'Café', price: 0, thumb: 'cafe' }, milho_cozido: { name: 'Milho cozido', price: 0, thumb: 'milho_cozido' }, omelete: { name: 'Omelete', price: 0, thumb: 'omelete' }, pamonha: { name: 'Pamonha', price: 44, thumb: 'pamonha' }, bolo: { name: 'Bolo de fubá', price: 72, thumb: 'bolo' },
 };
 export const inv = Object.fromEntries(Object.keys(ITEMS).map(k => [k, 0]));
@@ -43,6 +44,8 @@ export function give(k, n, at) {
   const h = share(k, n); if (h) { n -= h; emit('kept', { k, n: h, at }); if (!n) { emit('inv'); return h; } }
   const v = Math.min(n, room(k)); if (v < n) emit('full', k); if (v <= 0) return h; inv[k] += v; emit('item', { k, n: v, at }); emit('inv'); return v + h;
 }
+/** o que pôr no cocho das galinhas: a ração rende o dobro do milho */
+export const henFeed = () => inv.racao_aves > 0 ? ['racao_aves', 28] : inv.milho > 0 ? ['milho', 14] : null;
 export function take(k, n) { if (inv[k] < n) return false; inv[k] -= n; emit('inv'); return true; }
 /** comida e ingredientes contam os dois lugares; gasta primeiro o da geladeira */
 export const foodQty = k => HOME.has(k) ? fri[k] : inv[k] + (fri[k] || 0);

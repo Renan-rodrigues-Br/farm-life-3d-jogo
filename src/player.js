@@ -80,7 +80,10 @@ export function makePerson(shirt) {
 G.makePerson = makePerson;
 export const player = { owned: { foice: 1, machado: 1, picareta: 1, enxada: 1, sementes: 1, regador: 1, rastelo: 1 }, slot: 0, ry: Math.PI, swing: 0, person: null, body: null, vy: 0, speed: 0 };
 G.player = player; G.warp = (x, z, y) => warp(x, z, y); let cc, col, ring, lastStep = 0, vel = { x: 0, z: 0 }, ground = false, cool = 0;
-export const toolOf = s => { const o = Object.keys(TOOLS).filter(k => TOOLS[k].slot === s && player.owned[k] && !(G.wear?.[k] >= 1)); return o[o.length - 1]; };
+/** ferramentas inteiras da fatia: a do pacote inicial primeiro, depois a comprada */
+export const toolsAt = s => Object.keys(TOOLS).filter(k => TOOLS[k].slot === s && player.owned[k] && !(G.wear?.[k] >= 1)).sort((a, b) => (TOOLS[a].price || 0) - (TOOLS[b].price || 0));
+export const toolOf = s => { const o = toolsAt(s); return player.basic?.[s] ? o[0] : o[o.length - 1]; };
+export function swapTool(s) { if (toolsAt(s).length < 2) return false; player.basic = { ...player.basic, [s]: !player.basic?.[s] }; G.reTool(); emit('tool'); emit('save'); return true; }
 export const curTool = () => toolOf(player.slot);
 /** escolhe direto, sem alternar (roda de ferramentas) */
 export function setSlot(i) { if (G.vehicle?.driving) return; if (i !== player.slot) { player.slot = i; G.hands = i < 0; player.swing = 0; G.reTool(); } sfx('tick'); emit('tool'); }
@@ -109,8 +112,8 @@ export function updatePlayer(dt) {
   P.obj.rotation.y = player.ry; const tx = G.px + Math.sin(player.ry) * (T?.range || 1), tz = G.pz + Math.cos(player.ry) * (T?.range || 1); let kind = player.speed > .3 ? 'walk' : 'idle'; G.motor = null;
   if (T && play && !G.inside && !G.eating && !G.mount && !G.load) {
     ring.visible = true; ring.position.set(tx, height(tx, tz) + .09, tz); ring.scale.setScalar(T.r); ring.material.opacity = using ? .6 : .2;
-    if (T.anim === 'hold' || T.anim === 'pour') { if (using) { kind = T.anim; G.motor = T.motor; player.swing = 1; if (cool <= 0) { cool = T.time; T.use(tx, tz, { x: G.px, z: G.pz }); } } else player.swing = 0; }
-    else { if (player.swing <= 0 && using) { player.swing = .0001; player.hit = false; } if (player.swing > 0) { player.swing += dt / T.time; kind = T.anim; if (!player.hit && player.swing > .48) { player.hit = true; T.use(tx, tz, { x: G.px, z: G.pz }); } if (player.swing >= 1) player.swing = 0; } }
+    if (T.anim === 'hold' || T.anim === 'pour') { if (using) { kind = T.anim; G.motor = T.motor; player.swing = 1; if (cool <= 0) { cool = T.time; T.use(tx, tz, { x: G.px, z: G.pz }); G.wearTool(name, T.time); } } else player.swing = 0; }
+    else { if (player.swing <= 0 && using) { player.swing = .0001; player.hit = false; } if (player.swing > 0) { player.swing += dt / T.time; kind = T.anim; if (!player.hit && player.swing > .48) { player.hit = true; T.use(tx, tz, { x: G.px, z: G.pz }); G.wearTool(name, T.time); } if (player.swing >= 1) player.swing = 0; } }
   }
   if (G.holding) { kind = G.holdAnim || 'hammer'; if (G.holding.x !== undefined) player.ry += angDiff(player.ry, Math.atan2(G.holding.x - G.px, G.holding.z - G.pz)) * (1 - Math.exp(-9 * dt)); }
   if (G.cooking && kind === 'idle') kind = 'sow';

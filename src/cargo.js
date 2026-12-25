@@ -5,9 +5,9 @@ import { G, emit } from './core.js';
 import { inv, ITEMS } from './inventory.js';
 import { piece, instanced } from './assets.js';
 export const VOL = 25;   // cada caixa ou saco leva 25 unidades do estoque, contadas como 25 kg
-export const BAGS_OF = new Set(['milho', 'trigo', 'arroz', 'feijao', 'cafe_grao', 'adubo', 'palha']);
+export const BAGS_OF = new Set(['milho', 'trigo', 'arroz', 'feijao', 'cafe_grao', 'adubo', 'palha', 'racao_aves', 'racao_gado', 'racao_cavalo', 'racao_suina', 'racao_coelho', 'racao_cao', 'racao_gato']);
 export const CARGO = ['milho', 'trigo', 'arroz', 'feijao', 'cafe_grao', 'cana', 'tomate', 'cenoura', 'abobora', 'laranja', 'manga', 'goiaba', 'ovo', 'ovo_pato', 'leite', 'leite_cabra', 'la', 'girassol', 'rosa', 'carne', 'frango', 'linguica', 'adubo', 'palha', 'madeira', 'pedra'];
-const TINT = { milho: '#e8c777', trigo: '#dcc08a', arroz: '#ece6d2', feijao: '#b98a5e', cafe_grao: '#9a6b45', adubo: '#8d7a5c', palha: '#e0c56a', cana: '#a9b44a', tomate: '#e2382a', cenoura: '#ff8f1f', abobora: '#e8761a', laranja: '#ff9a2e', manga: '#f2b52c', goiaba: '#9cc04a', ovo: '#f3dcc0', ovo_pato: '#dfe8e2', leite: '#ffffff', leite_cabra: '#f7f3e6', la: '#f4efe4', girassol: '#ffd23f', rosa: '#e0567f', carne: '#c0443c', frango: '#efc9a2', linguica: '#a8402f', madeira: '#a8743f', pedra: '#a39a8c' };
+const TINT = { racao_aves: '#ffd23f', racao_gado: '#4f9a3a', racao_cavalo: '#a8743f', racao_suina: '#e58aa0', racao_coelho: '#d9d2c4', racao_cao: '#e2382a', racao_gato: '#7d4cc0', suplemento: '#59b9e6', remedio: '#ffffff', milho: '#e8c777', trigo: '#dcc08a', arroz: '#ece6d2', feijao: '#b98a5e', cafe_grao: '#9a6b45', adubo: '#8d7a5c', palha: '#e0c56a', cana: '#a9b44a', tomate: '#e2382a', cenoura: '#ff8f1f', abobora: '#e8761a', laranja: '#ff9a2e', manga: '#f2b52c', goiaba: '#9cc04a', ovo: '#f3dcc0', ovo_pato: '#dfe8e2', leite: '#ffffff', leite_cabra: '#f7f3e6', la: '#f4efe4', girassol: '#ffd23f', rosa: '#e0567f', carne: '#c0443c', frango: '#efc9a2', linguica: '#a8402f', madeira: '#a8743f', pedra: '#a39a8c' };
 export const vols = n => Math.ceil((n || 0) / VOL), volsOf = l => { let n = 0; for (const k in l) n += vols(l[k]); return n; }, kg = l => { let n = 0; for (const k in l) n += l[k]; return n; };
 /** quanto ainda cabe do produto: completa o volume aberto e usa os lugares livres */
 export const fit = (l, k, slots) => (VOL - (l[k] || 0) % VOL) % VOL + Math.max(0, slots - volsOf(l)) * VOL;
@@ -37,4 +37,5 @@ export function cargoView(parent, slots, sc = 1) {
 }
 /** um volume na mão */
 export function handBox(k) { const o = new THREE.Group(); cargoView(o, [[0, 0, 0]]).set({ [k]: 1 }); return o; }
+export const tintOf = k => TINT[k];
 export const label = l => Object.keys(l).filter(k => l[k]).map(k => `${l[k]} kg de ${ITEMS[k].name.toLowerCase()}`).join(', ');

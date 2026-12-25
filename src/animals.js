@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { G, emit, on, clamp, angDiff, damp } from './core.js';
 import { model, MAT } from './assets.js';
 import { height } from './terrain.js';
-import { inv, take, give } from './inventory.js';
+import { inv, take, give, henFeed } from './inventory.js';
 import { list, def } from './construction.js';
 import { sfx } from './audio.js';
 import * as FX from './effects.js';
@@ -25,11 +25,11 @@ on('unbuild', b => { (b.data.birds || []).forEach(h => { h._o && scene.remove(h.
 export function loadBirds(b) { ini(b); for (const h of b.data.birds) { h._o && scene.remove(h._o); seq = Math.max(seq, h.id); h._x = null; view(b, h); } }
 G.coopAction = b => {
   ini(b); if (Math.abs(G.px - b.x) < def(b).fence + 1.4) { let q = null, m = 1.15; for (const h of b.data.birds) { if (h._in) continue; const [x, z] = toWorld(b, ...h._x), d = Math.hypot(x - G.px, z - G.pz); if (d < m) { m = d; q = h; } }
-    if (q && !b.data.eggs.length && (q.pet !== G.day || (q.food < 60 && inv.milho > 0))) { const h = q, f = h.food < 60 && inv.milho > 0; return { label: f ? `Dar milho na mão: ${h.name}` : `Fazer carinho: ${h.name}`, act: () => { h._st = 'peck'; h._w = 2; if (f) { take('milho', 1); h.food = Math.min(100, h.food + 40); sfx('sow'); emit('feed'); } else { h.pet = G.day; h.mood = Math.min(100, h.mood + 18); h.egg += .25; G.prog.add(2); } h._love = 1.8; sfx('cluck'); } }; } } const n = b.data.eggs.length, d = b.data;
+    if (q && !b.data.eggs.length && (q.pet !== G.day || (q.food < 60 && henFeed()))) { const h = q, f = h.food < 60 && henFeed(); return { label: f ? `Dar comida na mão: ${h.name}` : `Fazer carinho: ${h.name}`, act: () => { h._st = 'peck'; h._w = 2; if (f) { take(f[0], 1); h.food = Math.min(100, h.food + 40); sfx('sow'); emit('feed'); } else { h.pet = G.day; h.mood = Math.min(100, h.mood + 18); h.egg += .25; G.prog.add(2); } h._love = 1.8; sfx('cluck'); } }; } } const n = b.data.eggs.length, d = b.data;
   if (n) return { label: `Recolher ${n} ${n > 1 ? 'ovos' : 'ovo'}`, act: () => { const g = give('ovo', n, [b.x, b.z]); d.eggs.splice(0, g); sfx('pop'); emit('egg', g); } };
-  if (d.feed < 60 && inv.milho > 0 && d.birds.length) return { label: 'Pôr milho no comedouro das galinhas', act: () => { const k = Math.min(6, inv.milho); take('milho', k); d.feed = Math.min(100, d.feed + k * 14); sfx('sow'); emit('feed'); } };
+  if (d.feed < 60 && henFeed() && d.birds.length) return { label: `Pôr ${henFeed()[0] === 'milho' ? 'milho' : 'ração'} no comedouro das galinhas`, act: () => { const [q, v] = henFeed(), k = Math.min(Math.ceil((100 - d.feed) / v), inv[q]); take(q, k); d.feed = Math.min(100, d.feed + k * v); sfx('sow'); emit('feed'); } };
   if (d.drink < 60 && G.water > 3 && d.birds.length) return { label: 'Encher bebedouro', act: () => { G.water = Math.max(0, G.water - 8); d.drink = 100; sfx('water'); emit('inv'); } };
-  return { label: d.birds.length ? (d.feed < 40 && !inv.milho ? 'Sem milho: ver opções' : 'Cuidar das galinhas') : 'Galinheiro vazio: compre no mercado', act: () => { G.coopSel = b; emit('open', 'coop'); } };
+  return { label: d.birds.length ? (d.feed < 40 && !henFeed() ? 'Sem milho: ver opções' : 'Cuidar das galinhas') : 'Galinheiro vazio: compre no mercado', act: () => { G.coopSel = b; emit('open', 'coop'); } };
 };
 const UP = 1 / 480;
 /** sem comida ou água o animal enfraquece devagar (cerca de 2 dias e meio de jogo) e só então morre; comendo, ele se recupera */
@@ -44,12 +44,12 @@ export const appetite = h => .62 + Math.abs(Math.sin(h.id * 78.233) * 43758.5453
 /** lógica de vida, também usada ao dormir (dt grande em passos) */
 export function simAnimals(dt) {
   for (const b of list) {
-    if (b.type !== 'galinheiro' || !b.done) continue; ini(b); const d = b.data; if (G.weather.rain > .3) d.drink = Math.min(100, d.drink + dt * .5);
+    if (b.type !== 'galinheiro' || !b.done) continue; ini(b); const d = b.data; if (G.weather.rain > .3) d.drink = Math.min(100, d.drink + dt * .5); if (d.autoW) d.drink = 100;
     for (const h of [...d.birds]) {
       const ap = appetite(h); h.food = Math.max(0, h.food - dt * UP * 118 * ap); h.water = Math.max(0, h.water - dt * UP * 110);
-      if ((h.food < 40 + 22 * (ap % .37) / .37 || h._eat) && d.feed > 0) { const q = Math.min(d.feed, 7, dt * 4); d.feed -= q * (G.petSave?.() || 1); h.food = Math.min(100, h.food + q * 4.5); h._eat = h.food < 88; } else h._eat = false; if (h.water < 65 && d.drink > 0) { const q = Math.min(d.drink, 5, dt * 4); d.drink -= q; h.water = Math.min(100, h.water + q * 7); }
-      const good = h.food > 25 && h.water > 25; h.mood = clamp(h.mood + dt * (good ? .09 : -.16), 0, 100); starve(b, h, dt); if (h.age < 1) h.age = Math.min(1, h.age + dt / 420 * (good ? 1 : .3));
-      if (h.age >= 1 && good) { h.egg += dt / 195 * (G.petBoost?.() || 1) * (.4 + h.mood / 125); if (h.egg >= 1) { h.egg = 0; if (d.eggs.length < 24 + 10 * ((d.lvl || 1) - 1)) { d.eggs.push(spot(b)); emit('laid'); } } }
+      if ((h.food < 40 + 22 * (ap % .37) / .37 || h._eat) && d.feed > 0) { const q = Math.min(d.feed, 7, dt * 4); d.feed -= q * (G.petSave?.() || 1) * (d.autoF ? .62 : 1); h.food = Math.min(100, h.food + q * 4.5); h._eat = h.food < 88; } else h._eat = false; if (h.water < 65 && d.drink > 0) { const q = Math.min(d.drink, 5, dt * 4); d.drink -= q; h.water = Math.min(100, h.water + q * 7); }
+      const good = h.food > 25 && h.water > 25; h.hp = Math.min(100, (h.hp ?? 100) + (good ? dt * .09 : 0)); h.mood = clamp(h.mood + dt * (good ? .09 : -.16), 0, 100); starve(b, h, dt); if (h.age < 1) h.age = Math.min(1, h.age + dt / 420 * (good ? 1 : .3));
+      if (h.age >= 1 && good) { h.egg += dt / 195 * (G.petBoost?.() || 1) * (d.sup >= G.day ? 1.25 : 1) * (.4 + h.mood / 125); if (h.egg >= 1) { h.egg = 0; if (d.eggs.length < 24 + 10 * ((d.lvl || 1) - 1)) { d.eggs.push(spot(b)); emit('laid'); } } }
     }
     const ok = d.birds.filter(h => h.age >= 1 && h.mood > 72).length; if (ok >= 2 && d.birds.length < cap(b)) { d.hatch = (d.hatch || 0) + dt / 620; if (d.hatch >= 1) { d.hatch = 0; const h = addBird(b, { age: .05, mood: 80 }); emit('toast', { t: `Nasceu um pintinho: ${h.name}` }); emit('hatch'); } }
   }
