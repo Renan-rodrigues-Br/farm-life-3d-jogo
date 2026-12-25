@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { G, clamp, lerp, smooth, damp, emit } from './core.js';
 import { MAT, wind, windPower } from './assets.js';
 const C = s => new THREE.Color(s).convertSRGBToLinear(); let sun, hemi, sky, U, scene, sw = 0; const dir = new THREE.Vector3(), a = new THREE.Color(), b = new THREE.Color();
-export const DAY = 600; // segundos reais por dia
+export const DAY = 1080; // base do relógio: uns 11 min de claro e 3 de noite (à noite corre em dobro)
 const KEY = [ // hora, topo, horizonte, luz, intensidade, ambiente
   [0, '#0a1330', '#2a3c69', '#9db4ee', 1.05, .95], [4.7, '#14204a', '#39406b', '#9db4ee', 1.05, .95], [6, '#4a78b8', '#ffb98a', '#ffb070', 1.5, .62], [7.2, '#2f7fd2', '#d9e6ea', '#ffe6bd', 2.4, .8], [9, '#2a80d8', '#c9e4f4', '#fff0d4', 2.7, .85], [13, '#2f86d8', '#c4e2f3', '#fff8ea', 3, .92], [16.8, '#3d8ad0', '#f1dfc0', '#ffe2ae', 2.7, .84], [18.4, '#3d5fa6', '#ff9d63', '#ff9450', 1.7, .62], [19.6, '#16224f', '#3b4b7c', '#9db4ee', .95, .95], [24, '#0a1330', '#2a3c69', '#9db4ee', 1.05, .95]].map(k => [k[0], C(k[1]), C(k[2]), C(k[3]), k[4], k[5]]);
 export const W = { kind: 'sol', next: 170, rain: 0, cloud: .3, fog: 0, t: { rain: 0, cloud: .3, fog: 0 } }; G.weather = W;

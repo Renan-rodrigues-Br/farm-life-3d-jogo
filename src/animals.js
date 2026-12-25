@@ -52,7 +52,16 @@ export function simAnimals(dt) {
     const ok = d.birds.filter(h => h.age >= 1 && h.mood > 72).length; if (ok >= 2 && d.birds.length < cap(b)) { d.hatch = (d.hatch || 0) + dt / 620; if (d.hatch >= 1) { d.hatch = 0; const h = addBird(b, { age: .05, mood: 80 }); emit('toast', { t: `Nasceu um pintinho: ${h.name}` }); emit('hatch'); } }
   }
 }
+/* barrinha em cima de cada galinha: o tempo que falta para a fome chegar (verde, amarela, vermelha) */
+const bars = []; let nb = 0; const BW = .5, BM = c => new THREE.SpriteMaterial({ color: new THREE.Color(c).convertSRGBToLinear(), depthTest: false, transparent: true, toneMapped: false, fog: false }), COL = { bg: '#17392c', ok: '#5fd04a', md: '#ffc62e', lo: '#ff4a3a' }, BMT = {};
+function bar(x, y, z, f) {
+  let o = bars[nb++]; if (!o) { for (const k in COL) BMT[k] ||= BM(COL[k]); o = { a: new THREE.Sprite(BMT.bg), b: new THREE.Sprite(BMT.ok) }; o.a.renderOrder = 7; o.b.renderOrder = 8; scene.add(o.a, o.b); bars.push(o); }
+  o.a.visible = true; o.a.position.set(x, y, z); const q = G.near(o.a.position) * 1.15, w = BW * q * f; o.a.scale.set((BW + .06) * q, .17 * q, 1); o.b.visible = f > .02; o.b.position.set(x, y, z); o.b.scale.set(Math.max(w, .001), .11 * q, 1); o.b.center.set(w > .001 ? BW * q / 2 / w : .5, .5); o.b.material = f > .5 ? BMT.ok : f > .22 ? BMT.md : BMT.lo;
+}
 export function updateAnimals(dt) {
+  nb = 0; birdsUpdate(dt); for (let i = nb; i < bars.length; i++) bars[i].a.visible = bars[i].b.visible = false;
+}
+function birdsUpdate(dt) {
   simAnimals(dt); const night = G.hour > 19.3 || G.hour < 5.4;
   for (const b of list) {
     if (b.type !== 'galinheiro' || !b.done) continue; ini(b); const M = [0, 0]; { const dx = G.px - b.x, dz = G.pz - b.z, c = Math.cos(b.ry), s = Math.sin(b.ry); M[0] = dx * c - dz * s; M[1] = dx * s + dz * c; }
@@ -64,7 +73,7 @@ export function updateAnimals(dt) {
       if (h._st === 'walk') { const dx = h._t[0] - h._x[0], dz = h._t[1] - h._x[1], l = Math.hypot(dx, dz); if (l < .08 && !night) { h._st = Math.random() < .65 ? 'peck' : 'idle'; h._w = 1 + Math.random() * 3; } else if (l > .01) { const v = Math.min(l, dt * (night ? .9 : .55) * (h.age < 1 ? 1.2 : 1)); h._x[0] += dx / l * v; h._x[1] += dz / l * v; mv = 1; h._ry += angDiff(h._ry, Math.atan2(dx, dz)) * Math.min(1, dt * 8); } }
       else if (h._w < 0) { h._st = 'walk'; h._t = Math.random() < .25 ? [1.2 + Math.random(), .75] : Math.random() < .2 ? [-1.5, .9] : spot(b); if (near && Math.random() < .3) sfx('cluck', .5); }
       if (!night && !G.vehicle.driving) { const ex = h._x[0] - M[0], ez = h._x[1] - M[1], e = Math.hypot(ex, ez) || .01; if (e < .5) { const F = def(b).fence - .3; h._x[0] = clamp(h._x[0] + ex / e * dt * 2.2, -F, F); h._x[1] = clamp(h._x[1] + ez / e * dt * 2.2, .3, F); mv = 1; } else if (G.player.speed < 3 && e < 4.5 && h.food < 60 && inv.milho > 0 && Math.abs(M[0]) < def(b).fence && Math.abs(M[1]) < def(b).fence) { h._t = [M[0] + ex / e * .7, Math.max(.4, M[1] + ez / e * .7)]; h._st = 'walk'; } } if (h._love > 0) h._love -= dt; G.tag?.(h, .7, near);
-      const [x, z] = toWorld(b, h._x[0], h._x[1]); const ramp = Math.abs(h._x[0] + .45) < .35 && h._x[1] < 1.25 ? clamp((1.25 - h._x[1]) / 1.5, 0, 1) * .75 : 0; o.position.set(x, height(x, z) + ramp, z); o.rotation.y = h._ry + b.ry; o.scale.setScalar(1.35 * (.4 + .6 * h.age)); h._a += dt * 13;
+      const [x, z] = toWorld(b, h._x[0], h._x[1]); const ramp = Math.abs(h._x[0] + .45) < .35 && h._x[1] < 1.25 ? clamp((1.25 - h._x[1]) / 1.5, 0, 1) * .75 : 0; o.position.set(x, height(x, z) + ramp, z); if (near && h.food > 25 && !h._in && !G.indoor && G.mode !== 'build') bar(x, height(x, z) + ramp + .3 + .72 * (.4 + .6 * h.age), z, clamp((h.food - 25) / 75, 0, 1)); o.rotation.y = h._ry + b.ry; o.scale.setScalar(1.35 * (.4 + .6 * h.age)); h._a += dt * 13;
       const p = h._p, w = Math.sin(h._a) * mv; p.pernaE.rotation.x = w * .7; p.pernaD.rotation.x = -w * .7; const pk = h._st === 'peck' ? Math.max(0, Math.sin(h._a * .55)) : 0; p.corpo.rotation.x = damp(p.corpo.rotation.x, pk * .5, 14, dt); p.cabeca.rotation.x = pk * 1.1; p.cabeca.position.z = p.cabeca.userData.z ??= p.cabeca.position.z; p.cabeca.position.z += mv * Math.sin(h._a * 2) * .018; const fl = mv && h.mood > 85 ? Math.abs(w) * .25 : 0; p.asaE.rotation.z = fl; p.asaD.rotation.z = -fl;
     }
   }

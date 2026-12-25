@@ -20,7 +20,7 @@ import { updateWheel, initWheel } from './wheel.js';
 import { updateSupply, askFeed, reply } from './supply.js';
 import { eco, newDay, refuel, buyLot, buyTractor } from './economy.js';
 import { prog, initProgression, updateProgression } from './progression.js';
-import { initSky, updateSky, setWeather, W, DAY } from './daynight.js';
+import { initSky, updateSky, setWeather, W } from './daynight.js';
 import { initAudio, updateAudio, sfx, setVolume, suspend } from './audio.js';
 import { initSave, updateSave, save, readSave, wipe } from './save.js';
 import { initSurvival, updateVitals, updateInside, vit, loadVit, homeSpot } from './survival.js';
@@ -84,7 +84,7 @@ const fade = f => { const e = $('#fade'); e.classList.add('on'); G.mode = 'sleep
 G.viewAt = (x, z) => { focus.x = x; focus.z = z; focus.h = Math.min(focus.h, 19); };
 G.sleep = nap => fade(() => {
   if (nap) { G.hour = Math.min(19, G.hour + 2.5); pass(45); vit.rest = Math.min(100, vit.rest + 45); vit.food = Math.max(5, vit.food - 6); emit('toast', { t: 'Um cochilo e já dá para continuar' }); return; }
-  const h = G.hour > 12 ? 24 - G.hour + 6 : 6 - G.hour; if (G.hour > 12) { G.day++; emit('midnight'); } G.hour = 6; pass(h / 24 * DAY * .75, true); vit.rest = 100; vit.food = Math.max(8, vit.food - 18); vit.hp = Math.min(100, vit.hp + 30); G.weather.next = 60 + Math.random() * 120; if (Math.random() < .7) setWeather('sol'); emit('toast', { t: `Bom dia! Dia ${G.day}` });
+  const h = G.hour > 12 ? 24 - G.hour + 6 : 6 - G.hour; if (G.hour > 12) { G.day++; emit('midnight'); } G.hour = 6; pass(h / 24 * 450, true); vit.rest = 100; vit.food = Math.max(8, vit.food - 18); vit.hp = Math.min(100, vit.hp + 30); G.weather.next = 60 + Math.random() * 120; if (Math.random() < .7) setWeather('sol'); emit('toast', { t: `Bom dia! Dia ${G.day}` });
 });
 G.wed = f => { sfx('fanfare'); fade(f); };
 G.faint = () => { if (G.mount) dismount(); sfx('thud'); fade(() => { if (V.driving) exit(); if (G.hour > 6) { G.day++; emit('midnight'); } G.hour = 7; const h = homeSpot(), c = Math.min(200, Math.round(eco.money * .1)); if (h) warp(h.x, h.z, h.y); else warp(0, 23); vit.hp = 50; vit.food = 45; vit.rest = 80; eco.money -= c; emit('toast', { t: `Você desmaiou e um vizinho te levou para casa.${c ? ` O remédio custou ${money(c)}.` : ''}`, kind: 'warn' }); }); };
