@@ -85,5 +85,5 @@ export function rigStep(w, dt) {
   G.far = 1; if (w._rig) { w.x = m.x; w.z = m.z; w._ry = m.ry; place(m, dt); if (m.sp > .5 && (m.ft = (m.ft || 0) - dt) < 0 && Math.hypot(m.x - G.px, m.z - G.pz) < 60) { m.ft = .12; FX.smoke(m.x + Math.sin(m.ry) * .62, height(m.x, m.z) + 2.05, m.z + Math.cos(m.ry) * .62, .5); } }
 }
 /** a cada quadro: quem está ao volante senta; máquinas longe não são desenhadas */
-export function showRigs(dt) { for (const m of fleet) { if (m.o) m.o.visible = Math.hypot(m.x - G.px, m.z - G.pz) < (G.low ? 70 : 120); } for (const w of staff) if (w._up) { w._p.obj.visible = true; w._p.pose('sit', dt, 0, w._rig.steer || 0); } }
+export function showRigs(dt) { for (const m of fleet) { if (m.o) m.o.visible = Math.hypot(m.x - G.px, m.z - G.pz) < (G.low ? 70 : 120); } for (const w of staff) if (w._up && w._rig) { w._p.obj.visible = true; w._p.pose('sit', dt, 0, w._rig.steer || 0); } }
 on('drive', d => { if (d && mine.driver) dropRig(mine.driver); });

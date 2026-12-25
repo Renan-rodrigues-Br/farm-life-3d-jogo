@@ -23,6 +23,6 @@ export function initInput(c) {
 }
 export function pollInput() {
   input.x = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0) + joy.x; input.z = (K.KeyS || K.ArrowDown ? 1 : 0) - (K.KeyW || K.ArrowUp ? 1 : 0) + joy.z; const l = Math.hypot(input.x, input.z); if (l > 1) { input.x /= l; input.z /= l; }
-  input.run = !!(K.ShiftLeft || K.ShiftRight) || Math.hypot(joy.x, joy.z) > .92; input.use = use || !!K.KeyF; input.act = act || !!K.KeyE; if (G.hands && G.mode === 'play') { if (input.use && !hu) emit('act'); hu = input.use; input.act = input.act || input.use; input.use = false; } else hu = input.use; input.jump = !!K.Space; input.wheel = !!K.Tab; input.orbit = (K.KeyQ ? 1 : 0) - (K.KeyE ? 1 : 0);
+  input.run = !!(K.ShiftLeft || K.ShiftRight) || Math.hypot(joy.x, joy.z) > .92; input.use = use || !!K.KeyF; input.act = act || !!K.KeyE; if ((G.hands || G.load) && G.mode === 'play') { if (input.use && !hu) emit('act'); hu = input.use; input.act = input.act || input.use; input.use = false; } else hu = input.use; input.jump = !!K.Space; input.wheel = !!K.Tab; input.orbit = (K.KeyQ ? 1 : 0) - (K.KeyE ? 1 : 0);
 }
 export const endFrame = () => { input.lookX = input.lookY = input.zoom = input.panX = input.panY = input.twist = 0; input.tap = null; };

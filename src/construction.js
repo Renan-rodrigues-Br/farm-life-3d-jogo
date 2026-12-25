@@ -152,6 +152,7 @@ export function interactBuildings(x, z) {
     else if (D.orchard) o = G.orchardAction(b); else if (D.pen) o = G.penAction(b, lx, lz);
     else if (D.store) o = { label: `Ver ${D.name.toLowerCase()}`, act: () => emit('open', 'inv') };
     else if (b.type === 'celeiro') o = b === G.inside ? { label: G.vehicle.owned ? 'Garagem e estoque' : 'Ver estoque', far: 1.1, act: () => emit('open', G.vehicle.owned ? 'garagem' : 'inv') } : null;
+    else if (b.type === 'banca') { const n = Object.values(b.data.st || {}).reduce((a, q) => a + q, 0); o = { label: n ? `Vendinha: ${n} ${n > 1 ? 'itens' : 'item'} à venda` : 'Pôr produtos na vendinha', act: () => { G.stallSel = b; emit('open', 'vendinha'); } }; }
     else if (b.type === 'galinheiro') o = b.data.up ? { label: 'Ampliar galinheiro (segure)', hold: dt => workUp(b, dt), prog: b.data.up } : G.coopAction(b);
     if (o && !o.skip && (!r || d < r.d)) r = { ...o, d: Math.max(d, o.far || .2), b };
   } return r;

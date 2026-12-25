@@ -1,6 +1,6 @@
 // TerrainSystem: relevo, solo pintável (arado, molhado, estrada, pneus), rio e montanhas.
 import * as THREE from 'three';
-import { G, HALF, N, clamp, lerp, smooth, noise, fbm, cell, LOTS, MARKET, lotAt } from './core.js';
+import { G, HALF, N, clamp, lerp, smooth, noise, fbm, cell, LOTS, MARKET, CITY, lotAt } from './core.js';
 import { setGround } from './physics.js';
 
 const V = N + 1, M = 480; export const H = new Float32Array(V * V);
@@ -13,6 +13,7 @@ export function baseHeight(x, z) {
   h += smooth(86, 135, e) * smooth(0, 22, ld) * 15 * (.35 + fbm(x * .02, z * .02)) + smooth(130, 330, e) * 75 * Math.pow(fbm(x * .008 + 3, z * .008), 1.3);
   h = lerp(h, .2, (1 - smooth(4.5, 9, Math.abs(z - 36.5))) * (1 - smooth(84, 112, Math.abs(x))));                                         // estrada
   h = lerp(h, .2, (1 - smooth(17, 25, Math.abs(x - 17))) * (1 - smooth(9, 14, Math.abs(z - 49))));  // pátio do mercado
+  h = lerp(h, .2, (1 - smooth(0, 4, Math.max(CITY.x0 - x, x - CITY.x1))) * (1 - smooth(0, 6, Math.max(CITY.z0 - z, z - CITY.z1))));  // pátio da cidade
   for (const l of LOTS) if (l.south) { if (z > 36 && z < 54) h = lerp(h, .2, (1 - smooth(2.5, 5, Math.abs(x - l.gateX))) * (1 - smooth(46, 51, z))); } else if (z > 20 && z < 38) h = lerp(h, .2, (1 - smooth(2.5, 5, Math.abs(x - l.gateX))) * smooth(20, 25, z));
   const rd = Math.abs(z - riverZ(x)) - riverW(x); return lerp(-2.2, h, smooth(-3.5, 5, rd));
 }
@@ -99,6 +100,7 @@ export function initTerrain(scene) {
   for (let x = -HALF; x <= HALF; x += 1) paint(x, 36.5 + Math.sin(x * .05) * .4, 3.3, 2, 255);
   for (const l of LOTS) for (let z = l.south ? 37 : 22; z <= (l.south ? 49 : 36); z++) paint(l.gateX, z, 1.9, 2, 255);
   for (let x = 1; x <= 38; x++) for (let z = 40; z <= 52; z += 1) paint(x, z, 1.6, 2, 235);
+  for (let x = CITY.x0 + 2; x <= CITY.x1; x++) for (let z = 13; z <= CITY.z1; z++) paint(x, z, 1.6, 2, 235); for (let z = 30; z <= 37; z++) for (let x = CITY.gate - 3; x <= CITY.gate + 3; x++) paint(x, z, 1.4, 2, 255);
   // água
   const wm = new THREE.ShaderMaterial({
     transparent: true, fog: false, uniforms: G.waterU = { t: { value: 0 }, sun: { value: new THREE.Vector3(0, 1, 0) }, sky: { value: new THREE.Color() }, fogC: { value: new THREE.Color() }, light: { value: 1 }, fogD: { value: .004 } },
@@ -136,5 +138,5 @@ export function updateTerrain(dt) {
   if (physDirty && (physWait -= dt) <= 0) { for (const m of chunks) if (m.dirty) { fillChunk(m); m.dirty = false; } setGround(H); tH.needsUpdate = true; physDirty = false; physWait = .35; G.veg?.relift(); }
 }
 export const saveTerrain = () => Float32Array.from(H);
-export function loadTerrain(h, lots = 9) { H.set(h); if (lots < 5) for (const l of LOTS) if (l.south) for (let z = 40; z <= l.z1 + 24; z++) for (let x = l.x0 - 24; x <= l.x1 + 24; x++) if (Math.abs(x) <= HALF && z <= HALF) H[x + HALF + (z + HALF) * V] = baseHeight(x, z); chunks.forEach(fillChunk); setGround(H); tH.needsUpdate = true; }
+export function loadTerrain(h, lots = 9) { H.set(h); if (lots < 5) for (const l of LOTS) if (l.south) for (let z = 40; z <= l.z1 + 24; z++) for (let x = l.x0 - 24; x <= l.x1 + 24; x++) if (Math.abs(x) <= HALF && z <= HALF) H[x + HALF + (z + HALF) * V] = baseHeight(x, z); for (let z = CITY.z0 - 8; z <= CITY.z1 + 8; z++) for (let x = CITY.x0 - 5; x <= HALF; x++) H[x + HALF + (z + HALF) * V] = baseHeight(x, z); /* a cidade nasceu depois dos primeiros salvamentos */ chunks.forEach(fillChunk); setGround(H); tH.needsUpdate = true; }
 export const mapColor = (x, z) => { const h = height(x, z); if (h < -.5) return [70, 150, 175]; if (maskAt(x, z, 2) > 120) return [205, 160, 110]; if (maskAt(x, z, 0) > 120) return [120, 76, 48]; const s = clamp(h * 5, -5, 60); return [112 - s * .4, 150 - s * .5, 62]; };

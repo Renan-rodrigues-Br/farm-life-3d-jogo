@@ -8,17 +8,17 @@ import { give } from './inventory.js';
 
 // cada cultura é uma linha: tempo (s de jogo com solo molhado), rendimento, preço da semente
 export const CROPS = {
-  milho: { name: 'Milho', time: 230, yield: 3, seed: 3, item: 'semente', models: ['milho0', 'milho1', 'milho2', 'milho3'] },
-  girassol: { name: 'Girassol', time: 290, yield: 2, seed: 5, item: 'sem_girassol', models: ['milho0', 'milho1', 'girassol2', 'girassol3'] },
-  rosa: { name: 'Rosa', time: 370, yield: 2, seed: 9, item: 'sem_rosa', models: ['milho0', 'rosa1', 'rosa2', 'rosa3'] },
-  trigo: { name: 'Trigo', time: 210, yield: 4, seed: 3, level: 2, item: 'sem_trigo', models: ['milho0', 'trigo2', 'trigo2', 'trigo3'] },
-  feijao: { name: 'Feijão', time: 220, yield: 3, seed: 3, level: 2, item: 'sem_feijao', models: ['milho0', 'feijao2', 'feijao2', 'feijao3'] },
-  arroz: { name: 'Arroz', time: 240, yield: 4, seed: 3, level: 3, item: 'sem_arroz', models: ['milho0', 'arroz2', 'arroz2', 'arroz3'] },
-  cafe: { name: 'Café', time: 380, yield: 4, seed: 8, level: 3, give: 'cafe_grao', item: 'sem_cafe', models: ['milho0', 'cafe2', 'cafe2', 'cafe3'] },
-  cana: { name: 'Cana', time: 300, yield: 4, seed: 4, level: 4, item: 'sem_cana', models: ['milho0', 'cana2', 'cana2', 'cana3'] },
-  cenoura: { name: 'Cenoura', time: 200, yield: 3, seed: 3, item: 'sem_cenoura', models: ['milho0', 'cenoura2', 'cenoura2', 'cenoura3'] },
-  tomate: { name: 'Tomate', time: 260, yield: 3, seed: 4, item: 'sem_tomate', models: ['milho0', 'tomate2', 'tomate2', 'tomate3'] },
-  abobora: { name: 'Abóbora', time: 420, yield: 2, seed: 8, item: 'sem_abobora', models: ['milho0', 'abobora2', 'abobora2', 'abobora3'] },
+  milho: { name: 'Milho', time: 290, yield: 3, seed: 3, item: 'semente', models: ['milho0', 'milho1', 'milho2', 'milho3'] },
+  girassol: { name: 'Girassol', time: 360, yield: 2, seed: 5, item: 'sem_girassol', models: ['milho0', 'milho1', 'girassol2', 'girassol3'] },
+  rosa: { name: 'Rosa', time: 460, yield: 2, seed: 9, item: 'sem_rosa', models: ['milho0', 'rosa1', 'rosa2', 'rosa3'] },
+  trigo: { name: 'Trigo', time: 260, yield: 4, seed: 3, level: 2, item: 'sem_trigo', models: ['milho0', 'trigo2', 'trigo2', 'trigo3'] },
+  feijao: { name: 'Feijão', time: 275, yield: 3, seed: 3, level: 2, item: 'sem_feijao', models: ['milho0', 'feijao2', 'feijao2', 'feijao3'] },
+  arroz: { name: 'Arroz', time: 300, yield: 4, seed: 3, level: 3, item: 'sem_arroz', models: ['milho0', 'arroz2', 'arroz2', 'arroz3'] },
+  cafe: { name: 'Café', time: 475, yield: 4, seed: 8, level: 3, give: 'cafe_grao', item: 'sem_cafe', models: ['milho0', 'cafe2', 'cafe2', 'cafe3'] },
+  cana: { name: 'Cana', time: 375, yield: 4, seed: 4, level: 4, item: 'sem_cana', models: ['milho0', 'cana2', 'cana2', 'cana3'] },
+  cenoura: { name: 'Cenoura', time: 250, yield: 3, seed: 3, item: 'sem_cenoura', models: ['milho0', 'cenoura2', 'cenoura2', 'cenoura3'] },
+  tomate: { name: 'Tomate', time: 325, yield: 3, seed: 4, item: 'sem_tomate', models: ['milho0', 'tomate2', 'tomate2', 'tomate3'] },
+  abobora: { name: 'Abóbora', time: 525, yield: 2, seed: 8, item: 'sem_abobora', models: ['milho0', 'abobora2', 'abobora2', 'abobora3'] },
 };
 export const soil = new Uint8Array(N * N), blocked = new Uint8Array(N * N); // blocked = há construção
 export const crops = new Map();                 // célula -> { g: 0..1, w: segundos de água, wetPaint }

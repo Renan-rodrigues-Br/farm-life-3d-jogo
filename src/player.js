@@ -51,6 +51,7 @@ export function makePerson(shirt) {
     else if (kind === 'hold') { aD = [-.45, 0, -.05]; fD = [-.75, 0, 0]; aE = [-.75, 0, -.4]; fE = [-.7, 0, 0]; tr = [.14, tool === 'rocadeira' ? Math.sin(st.t * 3.2) * .5 : 0, 0]; tp = tool === 'rocadeira' ? .5 : .1; }
     else if (kind === 'sow') { k = 24; aD = [-.9 - hit * .5, 0, .1 - hit * .5]; fD = [-.8 + hit * .6, 0, 0]; tp = 0; }
     else if (kind === 'pour') { aD = [-1.1, 0, .05]; fD = [-.3, 0, 0]; tp = .75; tr = [.12, 0, 0]; }
+    else if (kind === 'push' || kind === 'carry') { tr = kind === 'push' ? [.2 + w * .1, 0, 0] : [-.05, 0, 0]; aD = [-.5, 0, -.05]; aE = [-.5, 0, .05]; fD = [-.4, 0, 0]; fE = [-.4, 0, 0]; }
     else if (tool && kind !== 'sit') { aD = [s * am * .35 - .28, 0, -.1]; fD = [-.55, 0, 0]; tp = { foice: .3, regador: 0, sementes: 0, rocadeira: .42 }[tool] ?? .15; if (tool === 'rocadeira') { aE = [-.7, 0, -.4]; fE = [-.7, 0, 0]; } }
     set('tronco', ...tr, k, dt); set('bracoD', ...aD, k, dt); set('bracoE', ...aE, k, dt); set('antebracoD', ...fD, k, dt); set('antebracoE', ...fE, k, dt); set('cabeca', -tr[0] * .5 + Math.sin(st.t * .5) * .02, -tr[1] * .6, 0, 10, dt); if (M) j.cabeca.rotation.x += M.chew * .012 - (M.cup ? M.lift * .02 : 0); j.quadril.position.y = damp(j.quadril.position.y, hip, 20, dt);
     if (st.tool) { st.tp = damp(st.tp ?? tp, tp, k, dt); st.tool.rx = -(j.bracoD.rotation.x + j.antebracoD.rotation.x + j.tronco.rotation.x) + st.tp; }
@@ -61,6 +62,9 @@ export function makePerson(shirt) {
       const tip = low.clone().addScaledVector(dir, fork ? -.05 : 0).lerp(mouth.addScaledVector(dir, -reach), m); tip.y += Math.sin(m * Math.PI) * .03; sk.solve('Right', tip, dir, st.ew);
       if (M.seat) sk.solve('Left', tv.set(.2, .84, .36), hv.set(-.8, .05, .5).normalize(), st.ew);
       st.held.position.copy(sk.gripOf('Right')); if (M.cup) st.held.quaternion.setFromEuler(eu.set(-m * .5, 0, 0)); else { q2.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir); st.held.quaternion.copy(q2); } return;
+    }
+    if (kind === 'push' || kind === 'carry') { // as duas mãos no cabo, na barra ou nos lados da caixa
+      const G2 = kind === 'carry' ? [.255, 1.0, .4, 0, .15, 1] : tool === 'plat' ? [.3, 1.03, .39, 1, 0, 0] : [.235, .74, .36, 0, -.2, 1]; for (const [s, k] of [['Right', -1], ['Left', 1]]) sk.solve(s, tv.set(G2[0] * k, G2[1], G2[2]).clone(), new THREE.Vector3(G2[3] ? -k : 0, G2[4], G2[5]).normalize(), 1); if (st.held) { st.held.position.set(0, .87, .42); st.held.rotation.set(0, 0, 0); } return;
     }
     if (!st.tool) return;
     // duas mãos: posição do cabo em relação ao peito (x: direita é negativo), inclinação, giro e onde a outra mão segura
@@ -91,18 +95,19 @@ export function warp(x, z, fy) { const y = (fy ?? height(x, z)) + .9; player.bod
 export const setSolid = on => col.setEnabled(on);
 function step(dt) {
   if (G.vehicle?.driving || G.eating?.b) return; const play = G.mode === 'play'; let mx = 0, mz = 0; if (play) { const y = camYaw(), s = Math.sin(y), c = Math.cos(y); mx = input.x * c + input.z * s; mz = -input.x * s + input.z * c; }
-  const busy = player.swing > 0 && !TOOLS[curTool()]?.motor; const M = G.mount && G.ride; const sp = M ? (input.run ? M.run : M.v) : (input.run ? 7.2 : 4.3) * (busy ? .35 : 1) * (G.slow || 1); const ac = M ? 4 : 12; vel.x = damp(vel.x, mx * sp, ac, dt); vel.z = damp(vel.z, mz * sp, ac, dt); player.vy -= 18 * dt; if (ground && player.vy < 0) player.vy = -2; if (play && input.jump && ground) { player.vy = 6.2; ground = false; }
+  const busy = player.swing > 0 && !TOOLS[curTool()]?.motor; const M = G.mount && G.ride; const sp = M ? (input.run ? M.run : M.v) : (input.run ? 7.2 : 4.3) * (busy ? .35 : 1) * (G.slow || 1) * (G.load?.cart ? G.load.cart.T.v * (input.run ? .75 : 1) : G.load ? .9 : 1); const ac = M ? 4 : 12; vel.x = damp(vel.x, mx * sp, ac, dt); vel.z = damp(vel.z, mz * sp, ac, dt); player.vy -= 18 * dt; if (ground && player.vy < 0) player.vy = -2; if (play && input.jump && ground) { player.vy = 6.2; ground = false; }
   const p = player.body.translation(), lim = 113; let dx = vel.x * dt, dz = vel.z * dt; if (Math.abs(p.x + dx) > lim) dx = 0; if (Math.abs(p.z + dz) > lim) dz = 0; if (height(p.x + dx * 6, p.z + dz * 6) < -1.15 && height(p.x + dx * 6, p.z + dz * 6) < height(p.x, p.z)) { dx = dz = 0; }
+  if (G.load?.cart && (dx || dz)) { const s = Math.sin(player.ry), c = Math.cos(player.ry), f = dx * s + dz * c; if (f > 0 && G.pushTest(p.x + s * f * 2, p.z + c * f * 2, player.ry) && !G.pushTest(p.x - s * .3, p.z - c * .3, player.ry)) { dx -= s * f; dz -= c * f; } }
   cc.computeColliderMovement(col, { x: dx, y: player.vy * dt, z: dz }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS); const m = cc.computedMovement(); ground = cc.computedGrounded(); let ny = p.y + m.y; const g = height(p.x, p.z) + .84; if (ny < g - .6) ny = g + .1;
   player.body.setNextKinematicTranslation({ x: p.x + m.x, y: ny, z: p.z + m.z }); player.speed = damp(player.speed, Math.hypot(m.x, m.z) / dt, 14, dt);
 }
 export function updatePlayer(dt) {
   const V = G.vehicle?.driving, P = player.person; ring.visible = false; if (V) return; if (G.eating && updateEating(G.mode === 'play' ? dt : 0)) return;
   const t = player.body.translation(); const k = 1 - Math.exp(-28 * dt); G.px += (t.x - G.px) * k; G.pz += (t.z - G.pz) * k; G.py += (t.y - .86 - G.py) * k; P.obj.position.set(G.px, G.py + (G.mount ? G.ride.y : 0), G.pz);
-  const name = curTool(), T = TOOLS[name], play = G.mode === 'play'; const using = play && input.use && T && !G.holding && !G.inside && !G.cooking && !G.eating && !G.mount; cool -= dt; const aim = camYaw() + Math.PI;
-  if (Math.hypot(vel.x, vel.z) > .4 && !(using && input.touch === false && T)) player.ry += angDiff(player.ry, Math.atan2(vel.x, vel.z)) * (1 - Math.exp(-(G.mount ? 5 : 12) * dt)); else if (using && !input.touch) player.ry += angDiff(player.ry, aim) * (1 - Math.exp(-14 * dt));
+  const name = curTool(), T = TOOLS[name], play = G.mode === 'play'; const using = play && input.use && T && !G.load && !G.holding && !G.inside && !G.cooking && !G.eating && !G.mount; cool -= dt; const aim = camYaw() + Math.PI;
+  if (Math.hypot(vel.x, vel.z) > .4 && !(using && input.touch === false && T)) { const r = player.ry + angDiff(player.ry, Math.atan2(vel.x, vel.z)) * (1 - Math.exp(-(G.mount ? 5 : G.load?.cart ? 4.5 : 12) * dt)); if (!G.load?.cart || !G.pushTest(G.px, G.pz, r) || G.pushTest(G.px, G.pz, player.ry)) player.ry = r; } else if (using && !input.touch) player.ry += angDiff(player.ry, aim) * (1 - Math.exp(-14 * dt));
   P.obj.rotation.y = player.ry; const tx = G.px + Math.sin(player.ry) * (T?.range || 1), tz = G.pz + Math.cos(player.ry) * (T?.range || 1); let kind = player.speed > .3 ? 'walk' : 'idle'; G.motor = null;
-  if (T && play && !G.inside && !G.eating && !G.mount) {
+  if (T && play && !G.inside && !G.eating && !G.mount && !G.load) {
     ring.visible = true; ring.position.set(tx, height(tx, tz) + .09, tz); ring.scale.setScalar(T.r); ring.material.opacity = using ? .6 : .2;
     if (T.anim === 'hold' || T.anim === 'pour') { if (using) { kind = T.anim; G.motor = T.motor; player.swing = 1; if (cool <= 0) { cool = T.time; T.use(tx, tz, { x: G.px, z: G.pz }); } } else player.swing = 0; }
     else { if (player.swing <= 0 && using) { player.swing = .0001; player.hit = false; } if (player.swing > 0) { player.swing += dt / T.time; kind = T.anim; if (!player.hit && player.swing > .48) { player.hit = true; T.use(tx, tz, { x: G.px, z: G.pz }); } if (player.swing >= 1) player.swing = 0; } }
@@ -110,5 +115,5 @@ export function updatePlayer(dt) {
   if (G.holding) { kind = G.holdAnim || 'hammer'; if (G.holding.x !== undefined) player.ry += angDiff(player.ry, Math.atan2(G.holding.x - G.px, G.holding.z - G.pz)) * (1 - Math.exp(-9 * dt)); }
   if (G.cooking && kind === 'idle') kind = 'sow';
   if (G.mount) { P.pose('ride', dt, player.speed); return; }
-  if (G.eating) P.pose('eat', dt, player.speed, 0, null, G.eating.pose); else P.pose(kind, dt, player.speed, player.swing, name); if (player.speed > 1 && ground) { const s = P.step; if (s * lastStep < 0) sfx('step', player.speed / 6); lastStep = s; }
+  if (G.eating) P.pose('eat', dt, player.speed, 0, null, G.eating.pose); else if (G.load && !G.holding) P.pose(G.load.cart ? 'push' : 'carry', dt, player.speed, 0, G.load.cart?.t); else P.pose(kind, dt, player.speed, player.swing, G.load ? null : name); if (player.speed > 1 && ground) { const s = P.step; if (s * lastStep < 0) sfx('step', player.speed / 6); lastStep = s; }
 }
