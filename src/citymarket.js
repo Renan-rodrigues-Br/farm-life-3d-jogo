@@ -28,12 +28,12 @@ export const reserved = k => { let n = 0; for (const d of city.deals) if (d.res 
 /* ---- descarga ---- */
 const un = t => t.un ||= { on: false, got: {}, pay: 0, deal: 0, vc: 0, vs: 0 };
 export function receive(t, k, n, auto) {
-  const u = un(t); let v = 0, q = n; for (const d of [...city.deals]) { if (d.k !== k || q <= 0) continue; const a = Math.min(q, d.left), p = d.pay * a / d.n; d.left -= a; q -= a; v += p; u.deal += p; if (d.left <= 0) { city.deals.splice(city.deals.indexOf(d), 1); G.prog.add(60 + Math.round(d.n / 5)); emit('toast', { t: `Contrato cumprido: ${d.who}!` }); sfx('fanfare'); } }
+  const u = un(t); let v = 0, q = n; for (const d of [...city.deals]) { if (d.k !== k || q <= 0) continue; const a = Math.min(q, d.left), p = d.pay * a / d.n; d.left -= a; q -= a; v += p; u.deal += p; if (d.left <= 0) { city.deals.splice(city.deals.indexOf(d), 1); G.prog.add(60 + Math.round(d.n / 5)); emit('dealdone', d); emit('toast', { t: `Contrato cumprido: ${d.who}!` }); sfx('fanfare'); } }
   if (q > 0) { v += cityValue(k, q); city.dem[k].got += q; } u.got[k] = (u.got[k] || 0) + n; u.pay += v * (auto ? 1 - FEE : 1); if (BAGS_OF.has(k)) u.vs += n / VOL; else u.vc += n / VOL;
 }
 export function settle(t) {
   const u = t.un; t.un = null; if (!u || !kg(u.got)) return; const pay = Math.round(u.pay); eco.earn(pay); for (const k in u.got) emit('sold', { k, n: u.got[k], v: 0 }); G.prog.add(10 + Math.round(kg(u.got) / 12)); const lost = Math.min(box.mad, Math.round(u.vc * box.mad / Math.max(1, box.mad + box.pla) * .06)), sac = Math.min(box.sac, Math.ceil(u.vs - .01)); box.mad -= lost; box.sac -= sac;
-  G.note = { got: u.got, pay, deal: Math.round(u.deal), lost, sac, truck: t.T.name }; sfx('fanfare'); if (!t.hired && Math.hypot(t.x - G.px, t.z - G.pz) < 32 && G.mode === 'play') emit('open', 'nota'); else emit('toast', { t: `Entrega na cidade: ${kg(u.got)} kg por ${money(pay)}` }); emit('delivered', { t, pay }); emit('save');
+  G.note = { got: u.got, pay, deal: Math.round(u.deal), lost, sac, truck: t.T.name }; sfx('fanfare'); if (!t.hired && Math.hypot(t.x - G.px, t.z - G.pz) < 32 && G.mode === 'play') emit('open', 'nota'); else emit('toast', { t: `Entrega na cidade: ${kg(u.got)} kg por ${money(pay)}` }); emit('delivered', { t, pay, hired: !!t.hired, kg: kg(u.got) }); emit('save');
 }
 export function unload(t) { if (!atDock(t) || !kg(t.load)) return sfx('error'); un(t).on = true; t.speed = 0; sfx('bell'); emit('toast', { t: 'Os funcionários do mercado começaram a descarga' }); }
 export const inHand = t => crew.reduce((a, w) => a + (w.t === t ? kg(w.load) : 0), 0);

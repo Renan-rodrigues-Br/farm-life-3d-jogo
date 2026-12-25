@@ -1,6 +1,6 @@
 // TerrainSystem: relevo, solo pintável (arado, molhado, estrada, pneus), rio e montanhas.
 import * as THREE from 'three';
-import { G, HALF, N, clamp, lerp, smooth, noise, fbm, cell, LOTS, MARKET, CITY, lotAt } from './core.js';
+import { G, HALF, N, clamp, lerp, smooth, noise, fbm, cell, LOTS, MARKET, CITY, BRIDGE, NORTH, lotAt } from './core.js';
 import { setGround } from './physics.js';
 
 const V = N + 1, M = 480; export const H = new Float32Array(V * V);
@@ -14,8 +14,10 @@ export function baseHeight(x, z) {
   h = lerp(h, .2, (1 - smooth(4.5, 9, Math.abs(z - 36.5))) * (1 - smooth(84, 112, Math.abs(x))));                                         // estrada
   h = lerp(h, .2, (1 - smooth(17, 25, Math.abs(x - 17))) * (1 - smooth(9, 14, Math.abs(z - 49))));  // pátio do mercado
   h = lerp(h, .2, (1 - smooth(0, 4, Math.max(CITY.x0 - x, x - CITY.x1))) * (1 - smooth(0, 6, Math.max(CITY.z0 - z, z - CITY.z1))));  // pátio da cidade
-  for (const l of LOTS) if (l.south) { if (z > 36 && z < 54) h = lerp(h, .2, (1 - smooth(2.5, 5, Math.abs(x - l.gateX))) * (1 - smooth(46, 51, z))); } else if (z > 20 && z < 38) h = lerp(h, .2, (1 - smooth(2.5, 5, Math.abs(x - l.gateX))) * smooth(20, 25, z));
-  const rd = Math.abs(z - riverZ(x)) - riverW(x); return lerp(-2.2, h, smooth(-3.5, 5, rd));
+  for (const l of LOTS) if (l.id === 5) { if (z > 36 && z < 72) h = lerp(h, .2, (1 - smooth(3, 6, Math.abs(x - l.gateX))) * (1 - smooth(68, 72, z))); } else if (l.far) h = lerp(h, .2, (1 - smooth(2.5, 5, Math.abs(z - NORTH))) * (1 - smooth(2, 8, Math.max(-82 - x, x - 112)))); else if (l.south) { if (z > 36 && z < 54) h = lerp(h, .2, (1 - smooth(2.5, 5, Math.abs(x - l.gateX))) * (1 - smooth(46, 51, z))); } else if (z > 20 && z < 38) h = lerp(h, .2, (1 - smooth(2.5, 5, Math.abs(x - l.gateX))) * smooth(20, 25, z));
+  const rd = Math.abs(z - riverZ(x)) - riverW(x); h = lerp(-2.2, h, smooth(-3.5, 5, rd));
+  h = lerp(h, .12, (1 - smooth(2.3, 3.4, Math.abs(x - BRIDGE.x))) * (1 - smooth(0, 4, Math.max(BRIDGE.z0 - z, z - BRIDGE.z1))));
+  for (const l of LOTS) if (l.lake) { const [a, b, r, s] = l.lake, k = Math.hypot((x - a) / r, (z - b) / s); if (k < 1.35) h = lerp(-2, h, smooth(.72, 1.12, k)); } return h;
 }
 export function height(x, z) {
   if (Math.abs(x) > HALF || Math.abs(z) > HALF) return baseHeight(x, z);
@@ -98,7 +100,8 @@ export function initTerrain(scene) {
   const g = new THREE.BufferGeometry(); g.setIndex(I); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); scene.add(new THREE.Mesh(g, mat));
   // estradas e pátio
   for (let x = -HALF; x <= HALF; x += 1) paint(x, 36.5 + Math.sin(x * .05) * .4, 3.3, 2, 255);
-  for (const l of LOTS) for (let z = l.south ? 37 : 22; z <= (l.south ? 49 : 36); z++) paint(l.gateX, z, 1.9, 2, 255);
+  for (let z = -82; z <= -27; z++) paint(0, z, 1.7, 2, 255); for (let x = -80; x <= 110; x++) paint(x, NORTH, 1.8, 2, 245); for (let z = 38; z <= 70; z++) paint(43, z, 1.8, 2, 245); for (const l of LOTS) if (l.far && l.id > 5) for (let z = -91; z <= -83; z++) paint(l.gateX, z, 1.7, 2, 245);
+  for (const l of LOTS) if (!l.far) for (let z = l.south ? 37 : 22; z <= (l.south ? 49 : 36); z++) paint(l.gateX, z, 1.9, 2, 255);
   for (let x = 1; x <= 38; x++) for (let z = 40; z <= 52; z += 1) paint(x, z, 1.6, 2, 235);
   for (let x = CITY.x0 + 2; x <= CITY.x1; x++) for (let z = 13; z <= CITY.z1; z++) paint(x, z, 1.6, 2, 235); for (let z = 30; z <= 37; z++) for (let x = CITY.gate - 3; x <= CITY.gate + 3; x++) paint(x, z, 1.4, 2, 255);
   // água
@@ -114,7 +117,7 @@ export function initTerrain(scene) {
       #include <tonemapping_fragment>
       #include <encodings_fragment>
       }` });
-  const wg = new THREE.PlaneGeometry(520, 74); wg.rotateX(-Math.PI / 2); const wa = new THREE.Mesh(wg, wm); wa.position.set(0, -.6, -64); scene.add(wa);
+  const wg = new THREE.PlaneGeometry(520, 74); wg.rotateX(-Math.PI / 2); const wa = new THREE.Mesh(wg, wm); wa.position.set(0, -.6, -64); scene.add(wa); for (const l of LOTS) if (l.lake) { const g = new THREE.CircleGeometry(1, 40); g.rotateX(-Math.PI / 2); g.scale(l.lake[2] * 1.16, 1, l.lake[3] * 1.16); const o = new THREE.Mesh(g, wm); o.position.set(l.lake[0], -.55, l.lake[1]); scene.add(o); }
   setGround(H);
 }
 /** nivela o solo numa faixa, aproximando cada vértice da média local; devolve quanto mudou */
@@ -138,5 +141,6 @@ export function updateTerrain(dt) {
   if (physDirty && (physWait -= dt) <= 0) { for (const m of chunks) if (m.dirty) { fillChunk(m); m.dirty = false; } setGround(H); tH.needsUpdate = true; physDirty = false; physWait = .35; G.veg?.relift(); }
 }
 export const saveTerrain = () => Float32Array.from(H);
-export function loadTerrain(h, lots = 9) { H.set(h); if (lots < 5) for (const l of LOTS) if (l.south) for (let z = 40; z <= l.z1 + 24; z++) for (let x = l.x0 - 24; x <= l.x1 + 24; x++) if (Math.abs(x) <= HALF && z <= HALF) H[x + HALF + (z + HALF) * V] = baseHeight(x, z); for (let z = CITY.z0 - 8; z <= CITY.z1 + 8; z++) for (let x = CITY.x0 - 3; x <= HALF; x++) H[x + HALF + (z + HALF) * V] = baseHeight(x, z); /* a cidade nasceu depois dos primeiros salvamentos */ chunks.forEach(fillChunk); setGround(H); tH.needsUpdate = true; }
+const resetH = (x0, x1, z0, z1) => { for (let z = Math.max(-HALF, z0); z <= Math.min(HALF, z1); z++) for (let x = Math.max(-HALF, x0); x <= Math.min(HALF, x1); x++) if (!lotAt(x, z, -1)?.owned) H[x + HALF + (z + HALF) * V] = baseHeight(x, z); };
+export function loadTerrain(h, lots = 9) { H.set(h); if (lots < 9) { resetH(-HALF, HALF, -HALF, -40); resetH(-42, 70, 41, HALF); } if (lots < 5) for (const l of LOTS) if (l.south) for (let z = 40; z <= l.z1 + 24; z++) for (let x = l.x0 - 24; x <= l.x1 + 24; x++) if (Math.abs(x) <= HALF && z <= HALF) H[x + HALF + (z + HALF) * V] = baseHeight(x, z); for (let z = CITY.z0 - 8; z <= CITY.z1 + 8; z++) for (let x = CITY.x0 - 3; x <= HALF; x++) H[x + HALF + (z + HALF) * V] = baseHeight(x, z); /* a cidade nasceu depois dos primeiros salvamentos */ chunks.forEach(fillChunk); setGround(H); tH.needsUpdate = true; }
 export const mapColor = (x, z) => { const h = height(x, z); if (h < -.5) return [70, 150, 175]; if (maskAt(x, z, 2) > 120) return [205, 160, 110]; if (maskAt(x, z, 0) > 120) return [120, 76, 48]; const s = clamp(h * 5, -5, 60); return [112 - s * .4, 150 - s * .5, 62]; };

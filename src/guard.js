@@ -22,6 +22,7 @@ export const GOODS = () => [
   { id: 'bowl', name: 'Comedouro automático', desc: 'Tigela grande para cães e gatos: guarda 24 porções em vez de 6', thumb: 'tigelao', p: 160, own: PET.bowl, f: () => { PET.bowl = 1; } },
   { id: 'house', name: 'Casinha de cachorro', desc: `Quem tem casinha se recupera mais rápido e percebe a raposa de mais longe. Você tem ${PET.house}`, thumb: 'casinha', p: 140, own: PET.house >= MAXP.cachorro, f: () => { PET.house++; } },
   { id: 'bed', name: 'Cama de gato', desc: `O gato se recupera mais rápido. Você tem ${PET.bed}`, thumb: 'cama', p: 60, own: PET.bed >= MAXP.gato, f: () => { PET.bed++; } },
+  { id: 'vara', name: 'Vara de pescar', desc: 'Para pescar no lago do seu terreno. Gasta com o uso', thumb: 'vara', p: 260, own: G.gear.vara, f: () => { G.gear.vara = 1; } },
   { id: 'collar', name: 'Coleiras com plaquinha', desc: 'Mostra os seus bichos no mapa', thumb: 'cachorro', p: 70, own: PET.collar, f: () => { PET.collar = 1; } },
   ...list.filter(b => b.done && (b.type === 'galinheiro' || def(b).pen)).flatMap((b, i) => [{ id: 'w' + b.id, name: `Bebedouro automático: ${def(b).name.toLowerCase()}`, desc: 'A água nunca acaba', thumb: b.type, p: 220, own: b.data.autoW, f: () => { b.data.autoW = 1; b.data.drink = 100; } }, { id: 'f' + b.id, name: `Comedouro grande: ${def(b).name.toLowerCase()}`, desc: 'A comida do cocho dura 60% mais', thumb: b.type, p: 190, own: b.data.autoF, f: () => { b.data.autoF = 1; } }])];
 export function buyGood(g) { if (g.own || !eco.spend(g.p)) return; g.f(); sfx('coin'); dress(); emit('save'); }

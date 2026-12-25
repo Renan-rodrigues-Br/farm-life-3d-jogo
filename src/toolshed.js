@@ -10,7 +10,7 @@ import { eco } from './economy.js';
 import { sfx } from './audio.js';
 G.wear = {}; export const KIT = 160;
 /* vida em segundos de uso de verdade; um dia de serviço gasta uns 400 */
-const LIFE = { kit: 2200, rocadeira: 2600, motosserra: 2600, trator: 6000, equipe: 6000, reboque: 9000, niveladora: 4200, carregadeira: 4200, rastelo: 2600, triturador: 3600, arado: 3800, semeadeira: 3800, pulverizador: 3800, colheitadeira: 4200 };
+const LIFE = { vara: 3000, kit: 2200, rocadeira: 2600, motosserra: 2600, trator: 6000, equipe: 6000, reboque: 9000, niveladora: 4200, carregadeira: 4200, rastelo: 2600, triturador: 3600, arado: 3800, semeadeira: 3800, pulverizador: 3800, colheitadeira: 4200 };
 export const GEARS = {
   kit: { name: 'Kit manual da equipe', thumb: 'kit', use: 'Arar, cortar mato, árvores e pedras à mão', price: () => KIT, own: () => !!G.gear.kit },
   rocadeira: { name: 'Roçadeira', thumb: 'rocadeira', use: 'Corta mato bem mais rápido', price: () => TOOLS.rocadeira.price, own: () => !!G.player?.owned.rocadeira },
@@ -18,6 +18,7 @@ export const GEARS = {
   rastelo: { name: 'Rastelo', thumb: 'rastelo', use: '', price: () => TOOLS.rastelo?.price || 120, own: () => !!TOOLS.rastelo?.price && !!G.player?.owned.rastelo, fixOnly: true },
   trator: { name: 'Seu trator', thumb: 'trator', use: 'Quando está livre', price: () => V.mk2 ? 7500 : V.price, own: () => V.owned },
   equipe: { name: 'Tratores da equipe', thumb: 'trator_eq', use: 'Um por motorista', price: () => TEAM.price, own: () => fleet.length > 0 },
+  vara: { name: 'Vara de pescar', thumb: 'vara', use: '', price: () => 260, own: () => !!G.gear.vara, fixOnly: true },
   caminhao: { name: 'Caminhões', thumb: 'cam_m', use: '', price: m => m.T.price, own: () => G.trucks.length > 0, fixOnly: true },
   ...Object.fromEntries(['triturador', 'arado', 'semeadeira', 'pulverizador', 'colheitadeira', 'niveladora', 'carregadeira'].map(k => [k, { fixOnly: k === 'niveladora' || k === 'carregadeira', name: IMPLEMENTS[k].name, thumb: k, use: { triturador: 'Limpa mato com o trator', arado: 'Ara com o trator', semeadeira: 'Planta com o trator', pulverizador: 'Rega com o trator', colheitadeira: 'Colhe com o trator' }[k], price: () => IMPLEMENTS[k].price || 420, own: () => !!V.impl[k] }])) };
 /* os tratores da equipe gastam um a um; os outros são peça única */

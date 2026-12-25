@@ -1,6 +1,6 @@
 // ConstructionSystem: posicionamento livre, validação, obra por etapas, trabalhadores, mover e demolir.
 import * as THREE from 'three';
-import { G, emit, cell, cellsIn, cellsRect, cellX, cellZ, ownedAt, clamp, damp, HALF, money, gateway } from './core.js';
+import { G, emit, cell, cellsIn, cellsRect, cellX, cellZ, ownedAt, clamp, damp, HALF, money, gateway, inLake } from './core.js';
 import { model, MAT } from './assets.js';
 import { height, paintCell, flattenRect } from './terrain.js';
 import { veg, setBare, items } from './vegetation.js';
@@ -71,7 +71,7 @@ export function removeBuilding(b) { scene.remove(b.obj); b.cols.forEach(drop); l
 const corners = (d, x, z, ry) => [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => { const u = a * d.w / 2, v = b * d.d / 2, c = Math.cos(ry), s = Math.sin(ry); return [x + u * c + v * s, z - u * s + v * c]; });
 function overlap(A, B) { for (const P of [A, B]) for (let i = 0; i < 2; i++) { const nx = P[i + 1][1] - P[i][1], nz = P[i][0] - P[i + 1][0]; const pr = Q => Q.map(q => q[0] * nx + q[1] * nz); const a = pr(A), b = pr(B); if (Math.max(...a) <= Math.min(...b) + 1e-3 || Math.max(...b) <= Math.min(...a) + 1e-3) return false; } return true; }
 export function validate(type, x, z, ry, ignore, D = ignore ? def(ignore) : BUILDINGS[type]) {
-  const C = corners(D, x, z, ry), l = ownedAt(x, z); if (!l || C.some(([u, v]) => ownedAt(u, v) !== l)) return 'Fora do seu terreno'; if (type === 'celeiro' && list.filter(b => b !== ignore && b.type === type && ownedAt(b.x, b.z) === l).length >= 2) return 'Este terreno já tem 2 celeiros. Use outro terreno';
+  const C = corners(D, x, z, ry), l = ownedAt(x, z); if (!l || C.some(([u, v]) => ownedAt(u, v) !== l)) return 'Fora do seu terreno'; if (C.concat([[x, z]]).some(([u, v]) => inLake(u, v, 1.15))) return 'Aqui é o lago'; if (type === 'celeiro' && list.filter(b => b !== ignore && b.type === type && ownedAt(b.x, b.z) === l).length >= 2) return 'Este terreno já tem 2 celeiros. Use outro terreno';
   for (const b of list) if (b !== ignore && overlap(corners({ w: D.w - (D.quick ? .3 : 0), d: D.d }, x, z, ry), corners(def(b), b.x, b.z, b.ry))) return 'Em cima de outra construção';
   for (const it of items) if (it.alive && it.lot === l.id) { const dx = it.x - x, dz = it.z - z, u = dx * Math.cos(ry) - dz * Math.sin(ry), v = dx * Math.sin(ry) + dz * Math.cos(ry); if (Math.abs(u) < D.w / 2 + .4 && Math.abs(v) < D.d / 2 + .4) return { tree: 'Há uma árvore no caminho', rock: 'Há uma pedra no caminho', bush: 'Há um arbusto no caminho', stump: 'Há um toco no caminho' }[it.type]; }
   let w = 0, cr = false, lo = 99, hi = -99, road = false; cellsRect(x, z, ry, D.w / 2, D.d / 2, (c, u, v) => { if (veg[c]) w++; if (crops.has(c)) cr = true; const h = height(u, v); lo = Math.min(lo, h); hi = Math.max(hi, h); if (gateway(l, u, v, 2.5, 6)) road = true; });

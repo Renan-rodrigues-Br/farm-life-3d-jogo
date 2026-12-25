@@ -68,14 +68,14 @@ export function makePerson(shirt) {
     }
     if (!st.tool) return;
     // duas mãos: posição do cabo em relação ao peito (x: direita é negativo), inclinação, giro e onde a outra mão segura
-    let two = null; const long = tool === 'foice' || tool === 'rocadeira' || tool === 'motosserra';
+    let two = null; const long = tool === 'vara' || tool === 'foice' || tool === 'rocadeira' || tool === 'motosserra';
     if (long && kind !== 'pour' && kind !== 'sow') { const sw = kind === 'walk' ? s * am * .05 : 0; two = tool === 'motosserra' ? { p: [-.15, .98 + sw, .13], x: kind === 'hold' ? .02 : .35, y: .3, g: .2, u: .1 } : { p: [-.15, .99 + sw, .1], x: tool === 'rocadeira' ? .44 : .5, y: .38, g: .2, u: 0 }; }
     if (kind === 'chop') { const up = ph < .4 ? ph / .4 : ph < .55 ? 1 - (ph - .4) / .15 * 1.25 : -.25 + (ph - .55) * .55, u = clamp(up, 0, 1); two = { p: [-.1, .98 + .36 * u, .34 - .1 * u], x: .55 - 1.75 * up, y: .1, g: -.17, u: 0 }; }
     if (two) st.two = two; st.ik = damp(st.ik ?? 0, two ? 1 : 0, 18, dt); const ik = st.ik, tq = st.tool.quaternion; tq.copy(sk.arm).multiply(te.setFromEuler(eu.set(st.tool.rx, 0, 0)));
     if (ik > .01) { const T = st.two; st.sx = damp(st.sx ?? T.x, T.x, 34, dt); tq.slerp(q2.copy(sk.chest).multiply(te.setFromEuler(eu.set(st.sx, T.y, 0, "YXZ"))), ik); eu.order = 'XYZ'; hv.set(0, 0, 1).applyQuaternion(tq); tv.set(...T.p); tv.y -= 1; tv.applyQuaternion(sk.chest); tv.y += 1 + j.quadril.position.y - .92; sk.solve("Right", tv, hv, ik); } else sk.wrist('Right', hv.set(0, 0, 1).applyQuaternion(tq));
     st.tool.position.copy(sk.gripOf('Right')); if (ik > .01) { tv.set(0, st.two.u, st.two.g).applyQuaternion(tq).add(st.tool.position); if (st.two.u) hv.set(1, 0, .2).normalize().applyQuaternion(tq); sk.solve("Left", tv, hv, ik); }
   };
-  return { obj, j, pose, get held() { return st.held; }, hold(o) { if (st.held) obj.remove(st.held); st.held = o; if (o) obj.add(o); }, setTool(n) { if (st.tool) obj.remove(st.tool); st.tool = null; st.sx = undefined; if (n) { st.tool = model('ferramentas', n); st.tool.userData.isTool = 1; st.tool.position.set(0, 0, 0); st.tool.traverse(o => { o.castShadow = true; }); obj.add(st.tool); } }, get step() { return Math.sin(st.t * 1.35); } };
+  return { obj, j, pose, get held() { return st.held; }, hold(o) { if (st.held) obj.remove(st.held); st.held = o; if (o) obj.add(o); }, setTool(n) { if (st.tool) obj.remove(st.tool); st.tool = null; st.sx = undefined; if (n) { st.tool = n === 'vara' ? model('pesca', 'vara') : model('ferramentas', n); st.tool.userData.isTool = 1; st.tool.position.set(0, 0, 0); st.tool.traverse(o => { o.castShadow = true; }); obj.add(st.tool); } }, get step() { return Math.sin(st.t * 1.35); } };
 }
 G.makePerson = makePerson;
 export const player = { owned: { foice: 1, machado: 1, picareta: 1, enxada: 1, sementes: 1, regador: 1, rastelo: 1 }, slot: 0, ry: Math.PI, swing: 0, person: null, body: null, vy: 0, speed: 0 };
@@ -97,7 +97,7 @@ export function initPlayer(scene) {
 export function warp(x, z, fy) { const y = (fy ?? height(x, z)) + .9; player.body.setTranslation({ x, y, z }, true); player.body.setNextKinematicTranslation({ x, y, z }); player.vy = 0; G.px = x; G.pz = z; G.py = y - .86; }
 export const setSolid = on => col.setEnabled(on);
 function step(dt) {
-  if (G.vehicle?.driving || G.eating?.b) return; const play = G.mode === 'play'; let mx = 0, mz = 0; if (play) { const y = camYaw(), s = Math.sin(y), c = Math.cos(y); mx = input.x * c + input.z * s; mz = -input.x * s + input.z * c; }
+  if (G.vehicle?.driving || G.eating?.b || G.fishing) return; const play = G.mode === 'play'; let mx = 0, mz = 0; if (play) { const y = camYaw(), s = Math.sin(y), c = Math.cos(y); mx = input.x * c + input.z * s; mz = -input.x * s + input.z * c; }
   const busy = player.swing > 0 && !TOOLS[curTool()]?.motor; const M = G.mount && G.ride; const sp = M ? (input.run ? M.run : M.v) : (input.run ? 7.2 : 4.3) * (busy ? .35 : 1) * (G.slow || 1) * (G.load?.cart ? G.load.cart.T.v * (input.run ? .75 : 1) : G.load ? .9 : 1); const ac = M ? 4 : 12; vel.x = damp(vel.x, mx * sp, ac, dt); vel.z = damp(vel.z, mz * sp, ac, dt); player.vy -= 18 * dt; if (ground && player.vy < 0) player.vy = -2; if (play && input.jump && ground) { player.vy = 6.2; ground = false; }
   const p = player.body.translation(), lim = 113; let dx = vel.x * dt, dz = vel.z * dt; if (Math.abs(p.x + dx) > lim) dx = 0; if (Math.abs(p.z + dz) > lim) dz = 0; if (height(p.x + dx * 6, p.z + dz * 6) < -1.15 && height(p.x + dx * 6, p.z + dz * 6) < height(p.x, p.z)) { dx = dz = 0; }
   if (G.load?.cart && (dx || dz)) { const s = Math.sin(player.ry), c = Math.cos(player.ry), f = dx * s + dz * c; if (f > 0 && G.pushTest(p.x + s * f * 2, p.z + c * f * 2, player.ry) && !G.pushTest(p.x - s * .3, p.z - c * .3, player.ry)) { dx -= s * f; dz -= c * f; } }
@@ -112,11 +112,11 @@ export function updatePlayer(dt) {
   P.obj.rotation.y = player.ry; const tx = G.px + Math.sin(player.ry) * (T?.range || 1), tz = G.pz + Math.cos(player.ry) * (T?.range || 1); let kind = player.speed > .3 ? 'walk' : 'idle'; G.motor = null;
   if (T && play && !G.inside && !G.eating && !G.mount && !G.load) {
     ring.visible = true; ring.position.set(tx, height(tx, tz) + .09, tz); ring.scale.setScalar(T.r); ring.material.opacity = using ? .6 : .2;
-    if (T.anim === 'hold' || T.anim === 'pour') { if (using) { kind = T.anim; G.motor = T.motor; player.swing = 1; if (cool <= 0) { cool = T.time; T.use(tx, tz, { x: G.px, z: G.pz }); G.wearTool(name, T.time); } } else player.swing = 0; }
-    else { if (player.swing <= 0 && using) { player.swing = .0001; player.hit = false; } if (player.swing > 0) { player.swing += dt / T.time; kind = T.anim; if (!player.hit && player.swing > .48) { player.hit = true; T.use(tx, tz, { x: G.px, z: G.pz }); G.wearTool(name, T.time); } if (player.swing >= 1) player.swing = 0; } }
+    if (T.anim === 'hold' || T.anim === 'pour') { if (using) { kind = T.anim; G.motor = T.motor; player.swing = 1; if (cool <= 0) { cool = T.time; G.byMe = true; T.use(tx, tz, { x: G.px, z: G.pz }); G.byMe = false; G.wearTool(name, T.time); } } else player.swing = 0; }
+    else { if (player.swing <= 0 && using) { player.swing = .0001; player.hit = false; } if (player.swing > 0) { player.swing += dt / T.time; kind = T.anim; if (!player.hit && player.swing > .48) { player.hit = true; G.byMe = true; T.use(tx, tz, { x: G.px, z: G.pz }); G.byMe = false; G.wearTool(name, T.time); } if (player.swing >= 1) player.swing = 0; } }
   }
   if (G.holding) { kind = G.holdAnim || 'hammer'; if (G.holding.x !== undefined) player.ry += angDiff(player.ry, Math.atan2(G.holding.x - G.px, G.holding.z - G.pz)) * (1 - Math.exp(-9 * dt)); }
-  if (G.cooking && kind === 'idle') kind = 'sow';
+  if (G.cooking && kind === 'idle') kind = 'sow'; if (G.fishing) { P.pose('hold', dt, 0, 0, 'vara'); return; }
   if (G.mount) { P.pose('ride', dt, player.speed); return; }
   if (G.eating) P.pose('eat', dt, player.speed, 0, null, G.eating.pose); else if (G.load && !G.holding) P.pose(G.load.cart ? 'push' : 'carry', dt, player.speed, 0, G.load.cart?.t); else P.pose(kind, dt, player.speed, player.swing, G.load ? null : name); if (player.speed > 1 && ground) { const s = P.step; if (s * lastStep < 0) sfx('step', player.speed / 6); lastStep = s; }
 }
