@@ -1,37 +1,50 @@
-// VehicleSystem: trator com suspensão por raio (Rapier), combustível, implementos acopláveis e marcas de pneu.
+// VehicleSystem: trator de direção leve (acompanha o relevo e desliza nos obstáculos em vez de prender), combustível, implementos acopláveis e marcas de pneu.
 import * as THREE from 'three';
 import { G, emit, on, clamp, damp, angDiff, HALF, money } from './core.js';
 import { model, implModel, tintTractor } from './assets.js';
 import { RAPIER, world, onStep } from './physics.js';
 import { input } from './input.js';
 import { height, paint } from './terrain.js';
+import { camYaw } from './camera.js';
 import { IMPLEMENTS, workImplement, hint } from './landcleaning.js';
 import { player, warp, setSolid } from './player.js';
 import * as FX from './effects.js';
 import { sfx } from './audio.js';
 export const V = { owned: false, driving: false, fuel: 40, tank: 40, attached: null, down: false, impl: {}, speed: 0, ry: Math.PI, rpm: 0, body: null, price: 900 }; G.vehicle = V;
 export const SPAWN = { x: 29.5, z: 45.5, ry: Math.PI }; const RAD = [.68, .68, .4, .4], NM = ['rodaTE', 'rodaTD', 'rodaDE', 'rodaDD'], POS = [[.63, .68, -.73], [-.63, .68, -.73], [.54, .41, 1.03], [-.54, .41, 1.03]], REST = .22;
-let ctl, obj, nodes = {}, scene, steer = 0, vis = new THREE.Vector3(), vq = new THREE.Quaternion(), spin = [0, 0, 0, 0], acc = 0; const q = new THREE.Quaternion(), e = new THREE.Euler(), v3 = new THREE.Vector3();
+let obj, nodes = {}, scene, steer = 0, vis = new THREE.Vector3(), vq = new THREE.Quaternion(), spin = [0, 0, 0, 0], acc = 0; const q = new THREE.Quaternion(), e = new THREE.Euler(), v3 = new THREE.Vector3();
 export function initVehicle(sc) {
   scene = sc; obj = model('trator'); scene.add(obj); obj.traverse(o => { nodes[o.name] ||= o; });
-  V.body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setLinearDamping(.15).setAngularDamping(1.6).setCanSleep(false)); world.createCollider(RAPIER.ColliderDesc.cuboid(.5, .4, 1.25).setTranslation(0, 1.0, 0).setMass(150).setFriction(.3), V.body); world.createCollider(RAPIER.ColliderDesc.cuboid(.35, .1, .8).setTranslation(0, .55, .1).setMass(750).setFriction(.2), V.body);
-  ctl = world.createVehicleController(V.body); POS.forEach(([x, y, z], i) => { ctl.addWheel({ x, y: y + REST, z }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, REST, RAD[i]); ctl.setWheelSuspensionStiffness(i, 34); ctl.setWheelSuspensionCompression(i, 3.2); ctl.setWheelSuspensionRelaxation(i, 4.2); ctl.setWheelMaxSuspensionTravel(i, .2); ctl.setWheelMaxSuspensionForce(i, 30000); ctl.setWheelFrictionSlip(i, 2.1); ctl.setWheelSideFrictionStiffness(i, .9); });
+  V.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()); world.createCollider(RAPIER.ColliderDesc.cuboid(.6, .75, 1.3).setTranslation(0, .95, 0), V.body);
   setPose(SPAWN.x, SPAWN.z, SPAWN.ry); onStep(step);
 }
-export function setPose(x, z, ry, fy = height(x, z)) { V.body.setTranslation({ x, y: fy + .12, z }, true); V.body.setRotation({ x: 0, y: Math.sin(ry / 2), z: 0, w: Math.cos(ry / 2) }, true); V.body.setLinvel({ x: 0, y: 0, z: 0 }, true); V.body.setAngvel({ x: 0, y: 0, z: 0 }, true); vis.set(x, fy, z); vq.setFromAxisAngle(v3.set(0, 1, 0), ry); V.ry = ry; }
-let sleepT = 0;
+const rot = new THREE.Quaternion(), tmp0 = 0; let box, pit = 0, rol = 0, py = 0;
+const NOT_ME = c => c.parent()?.handle !== V.body.handle && c !== G.ground;
+export function setPose(x, z, ry, fy) { V.ry = ry; V.speed = 0; const y = fy ?? floorAt(x, z, height(x, z) + 1.2); py = y; pit = rol = 0; vis.set(x, y, z); vq.setFromAxisAngle(v3.set(0, 1, 0), ry); put(x, y, z); V.body.setTranslation({ x, y, z }, true); V.body.setRotation(vq, true); }
+function put(x, y, z) { rot.setFromEuler(e.set(-pit, V.ry, rol, 'YXZ')); V.body.setNextKinematicTranslation({ x, y, z }); V.body.setNextKinematicRotation(rot); }
+/** altura do chão embaixo de um ponto: terreno, piso do celeiro ou rampa */
+function floorAt(x, z, top) { const g = height(x, z), h = world.castRay(new RAPIER.Ray({ x, y: top, z }, { x: 0, y: -1, z: 0 }), 4, true, undefined, undefined, undefined, undefined, c => NOT_ME(c) && c.shapeType() === RAPIER.ShapeType.Cuboid); return h ? Math.max(g, top - (h.timeOfImpact ?? h.toi)) : g; }
+/** há algo no caminho? A caixa testada é um pouco menor que o trator, para passar raspando sem travar */
+function hits(x, y, z, ry) { box ||= new RAPIER.Cuboid(.5, .32, 1.12); return !!world.intersectionWithShape({ x, y: y + 1.05, z }, { x: 0, y: Math.sin(ry / 2), z: 0, w: Math.cos(ry / 2) }, box, undefined, undefined, undefined, V.body, NOT_ME); }
+const wet = (x, z) => Math.abs(x) > 113 || Math.abs(z) > 113 || height(x, z) < -1;
 function step(dt) {
-  const D = V.driving && G.mode === 'play', b = V.body, r = b.rotation(), lv = b.linvel(); q.set(r.x, r.y, r.z, r.w); const f = v3.set(0, 0, 1).applyQuaternion(q); V.speed = lv.x * f.x + lv.y * f.y + lv.z * f.z;
-  const thr = D ? -input.z : 0, st = D ? input.x : 0; const slow = V.down && V.attached ? IMPLEMENTS[V.attached].drag * (V.mk2 ? 7 : 5) : V.mk2 ? 13 : 9.2, max = (V.fuel <= 0 ? 1.6 : slow) * (thr < 0 ? .5 : 1) * (input.run || !V.down ? 1 : 1);
-  steer = damp(steer, -st * lerpS(Math.abs(V.speed)), 7, dt); let F = 0, br = 0; const want = thr * max; if (Math.abs(thr) > .05) { F = clamp((want - V.speed) * 900, -3400, 3400); if (thr * V.speed < -.5) br = 22; } else br = Math.abs(V.speed) < .4 ? 40 : 9; if (D && input.jump) { br = 60; F = 0; } if (!D) br = 60;
-  for (let i = 0; i < 4; i++) { ctl.setWheelEngineForce(i, i < 2 ? F : F * .25); ctl.setWheelBrake(i, br); ctl.setWheelSteering(i, i > 1 ? steer : 0); }
-  ctl.updateVehicle(dt, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC, undefined, c => c.parent()?.handle !== b.handle);
-  if (!D && Math.abs(V.speed) < .25) { const a = b.angvel(); b.setLinvel({ x: lv.x * .8, y: lv.y, z: lv.z * .8 }, true); b.setAngvel({ x: a.x * .9, y: a.y * .8, z: a.z * .9 }, true); }
-  const up = v3.set(0, 1, 0).applyQuaternion(q).y, p = b.translation(); if (up < .35 || p.y < height(p.x, p.z) - 1.5) { sleepT += dt; if (sleepT > 1.2) { sleepT = 0; setPose(p.x, p.z, yawOf()); if (D) emit('toast', { t: 'Trator desvirado' }); } } else sleepT = 0;
-  if (Math.abs(p.x) > 113 || Math.abs(p.z) > 113 || height(p.x, p.z) < -1.2) { b.setLinvel({ x: -Math.sign(p.x) * 2, y: 0, z: height(p.x, p.z) < -1.2 ? 3 : -Math.sign(p.z) * 2 }, true); }
+  if (V.lent) return; const D = V.driving && G.mode === 'play', p = V.body.translation(); let thr = 0, st = 0;
+  if (D && input.touch) { // no celular: empurre o analógico para onde quer ir; para trás dá ré
+    const m = Math.min(1, Math.hypot(input.x, input.z)); if (m > .12) { const y = camYaw(), want = Math.atan2(input.x * Math.cos(y) + input.z * Math.sin(y), -input.x * Math.sin(y) + input.z * Math.cos(y)), d = angDiff(V.ry, want); if (Math.abs(d) > 2.25) { thr = -m; st = -clamp(angDiff(V.ry + Math.PI, want) * 1.6, -1, 1); } else { st = clamp(d * 1.7, -1, 1); thr = m * (Math.abs(d) > 1.1 ? .5 : 1); } } }
+  else if (D) { thr = -input.z; st = -input.x * (thr < -.05 || V.speed < -.4 ? 1 : 1); }
+  const work = V.down && V.attached ? IMPLEMENTS[V.attached].drag * (V.mk2 ? 7 : 5) : V.mk2 ? 13 : 9.5, max = (V.fuel <= 0 ? 1.8 : work) * (thr < 0 ? .5 : 1), want = thr * max;
+  const acc = D && input.jump ? 22 : Math.abs(want) < .05 ? 7 : want * V.speed < 0 ? 16 : 6.5; V.speed += clamp((D && !input.jump ? want : 0) - V.speed, -acc * dt, acc * dt); steer = damp(steer, st * .55, 9, dt);
+  const sp = Math.abs(V.speed); if (sp < .02 && !D) { return; } const turn = steer / .55 * Math.min(1, sp / 1.6) * (1.75 - Math.min(sp, 12) * .062) * Math.sign(V.speed || 1); let ry = V.ry + turn * dt;
+  const inside = hits(p.x, py, p.z, V.ry); if (!inside && hits(p.x, py, p.z, ry)) ry = V.ry; let nx = p.x, nz = p.z;
+  if (sp > .02) { // tenta seguir reto; se algo atrapalha, escorrega para o lado livre e vai virando
+    const dir = Math.sign(V.speed); let ok = false; for (const o of [0, .3, -.3, .62, -.62, 1, -1, 1.35, -1.35]) { const a = ry + o * (V.side || 1), k = Math.cos(o) * V.speed * dt, x = p.x + Math.sin(a) * k, z = p.z + Math.cos(a) * k; if (wet(x, z) && !wet(p.x, p.z)) continue; if (inside || !hits(x + Math.sin(a) * dir * .06, py, z + Math.cos(a) * dir * .06, ry)) { nx = x; nz = z; ok = true; if (o && !inside) { V.side = Math.sign(o) * (V.side || 1); const r2 = ry + o * V.side * Math.min(1, dt * 1.6) * .6 * dir; if (!hits(nx, py, nz, r2)) ry = r2; V.speed *= 1 - Math.abs(o) * .9 * dt; } break; } }
+    // de frente para algo estreito (árvore, mourão): contorna pelo lado que estiver livre
+    if (!ok && !inside && Math.abs(thr) > .2) for (const o of [V.side || 1, -(V.side || 1)]) { const S = Math.sin(ry), C = Math.cos(ry), lx = C * o, lz = -S * o; if (![.55, 1, 1.35].some(q => !hits(p.x + lx * q + S * dir * .5, py, p.z + lz * q + C * dir * .5, ry))) continue; const v = 1.7 * dt, x = p.x + lx * v - S * dir * .3 * dt, z = p.z + lz * v - C * dir * .3 * dt; if (hits(x, py, z, ry)) continue; nx = x; nz = z; ok = true; V.side = o; V.speed = dir * Math.max(1.4, Math.min(sp, 2.4)); const r2 = ry + o * dir * dt * .5; if (!hits(nx, py, nz, r2)) ry = r2; break; }
+    if (!ok) { if (sp > 3 && !(V.bump > 0)) { sfx('thud', .4); V.bump = .6; } V.speed *= Math.max(0, 1 - 12 * dt); } } V.bump = (V.bump || 0) - dt;
+  V.ry = Math.atan2(Math.sin(ry), Math.cos(ry)); const s = Math.sin(V.ry), c = Math.cos(V.ry), top = py + 1.1, f = floorAt(nx + s * 1.05, nz + c * 1.05, top), b = floorAt(nx - s * .75, nz - c * .75, top), l = floorAt(nx + c * .6, nz - s * .6, top), r = floorAt(nx - c * .6, nz + s * .6, top);
+  py = damp(py, (f + b) / 2, 14, dt); pit = damp(pit, clamp(Math.atan2(f - b, 1.8), -.4, .4), 9, dt); rol = damp(rol, clamp(Math.atan2(l - r, 1.2), -.25, .25), 8, dt); put(nx, py, nz);
 }
-const lerpS = s => .62 - Math.min(s, 9) * .036; const yawOf = () => { const f = v3.set(0, 0, 1).applyQuaternion(q); return Math.atan2(f.x, f.z); };
-export function enter() { if (G.mount) return; V.driving = true; V.lastUse = 0; setSolid(false); player.person.setTool(null); obj.add(player.person.obj); player.person.obj.position.set(0, .4, -.62); player.person.obj.rotation.y = 0; sfx('engine'); emit('drive', true); document.exitPointerLock?.(); }
+export function enter() { if (G.mount || V.lent) return; V.driving = true; V.lastUse = 0; setSolid(false); player.person.setTool(null); obj.add(player.person.obj); player.person.obj.position.set(0, .4, -.62); player.person.obj.rotation.y = 0; sfx('engine'); emit('drive', true); document.exitPointerLock?.(); }
 export function exit() {
   V.driving = false; scene.add(player.person.obj); const y = V.ry; let best = null; for (const [a, b] of [[1.7, 0], [-1.7, 0], [0, -3.4]]) { const x = vis.x + Math.cos(y) * a + Math.sin(y) * b, z = vis.z - Math.sin(y) * a + Math.cos(y) * b; const hitB = world.intersectionWithShape({ x, y: vis.y + 1.15, z }, { x: 0, y: 0, z: 0, w: 1 }, new RAPIER.Capsule(.4, .3), undefined, undefined, undefined, V.body); if (!hitB) { best = [x, z]; break; } best ||= [x, z]; }
   setSolid(true); warp(...best, Math.max(vis.y, height(...best))); player.ry = y; emit('tool'); G.reTool(); emit('drive', false);
@@ -54,15 +67,17 @@ on('unbuild', b => { for (const k in V.impl) if (V.impl[k].barn === b.id) { V.im
 export const nearImpl = () => { let b = null, d = 5.5; for (const k in V.impl) { if (k === V.attached) continue; const l = Math.hypot(V.impl[k].x - vis.x, V.impl[k].z - vis.z); if (l < d) { d = l; b = k; } } return b; };
 export function toggleDown() { if (!V.driving) return; if (!V.attached) return emit('toast', { t: 'Nenhum implemento acoplado', kind: 'warn' }); V.down = !V.down; sfx('place'); emit('impl'); }
 export function updateVehicle(dt) {
-  const p = V.body.translation(), r = V.body.rotation(), k = 1 - Math.exp(-30 * dt); vis.x += (p.x - vis.x) * k; vis.y += (p.y - vis.y) * k; vis.z += (p.z - vis.z) * k; q.set(r.x, r.y, r.z, r.w); vq.slerp(q, k); obj.position.copy(vis); obj.quaternion.copy(vq); const f = v3.set(0, 0, 1).applyQuaternion(vq); V.ry = Math.atan2(f.x, f.z);
-  NM.forEach((n, i) => { const o = nodes[n], L = ctl.wheelSuspensionLength(i) ?? REST; o.position.y = damp(o.position.y, POS[i][1] + REST - Math.min(L, REST + .15), 20, dt); spin[i] += V.speed / RAD[i] * dt; e.set(spin[i], i > 1 ? steer : 0, 0, 'YXZ'); o.quaternion.setFromEuler(e); }); nodes.volante.rotation.z = 0; nodes.volante.rotation.y = steer * 2.2;
+  const p = V.body.translation(), r = V.body.rotation(), k = 1 - Math.exp(-26 * dt); vis.x += (p.x - vis.x) * k; vis.y += (p.y - vis.y) * k; vis.z += (p.z - vis.z) * k; q.set(r.x, r.y, r.z, r.w); vq.slerp(q, k); obj.position.copy(vis); obj.quaternion.copy(vq);
+  const jig = V.driving ? Math.sin(G.time * 34) * .006 : 0; obj.position.y += jig; NM.forEach((n, i) => { const o = nodes[n]; o.position.y = POS[i][1] - jig; spin[i] += V.speed / RAD[i] * dt; e.set(spin[i], i > 1 ? steer : 0, 0, 'YXZ'); o.quaternion.setFromEuler(e); }); nodes.volante.rotation.z = 0; nodes.volante.rotation.y = steer * 2.2;
   if (V.attached) { const o = V.impl[V.attached].o, front = V.attached === 'carregadeira'; o.position.y = damp(o.position.y, V.down ? -.1 : front ? .55 : .38, 7, dt); }
-  const sp = Math.abs(V.speed); V.rpm = damp(V.rpm, V.driving ? .15 + clamp(sp / 9, 0, 1) * .7 + (V.down && sp > .5 ? .25 : 0) + (Math.abs(input.z) > .1 ? .12 : 0) : 0, 5, dt); V.moving = sp > .4;
+  const sp = Math.abs(V.speed); V.rpm = damp(V.rpm, V.driving ? .15 + clamp(sp / 9, 0, 1) * .7 + (V.down && sp > .5 ? .25 : 0) + (Math.abs(input.z) + Math.abs(input.x) > .1 ? .12 : 0) : 0, 5, dt); V.moving = sp > .4;
   if (!V.driving) return; G.px = vis.x; G.py = vis.y; G.pz = vis.z; player.person.pose('sit', dt, 0, steer);
   if (G.mode !== 'play') return; V.fuel = Math.max(0, V.fuel - dt * (.012 + sp * .006) * (V.down && V.attached ? 1.7 : 1)); if (V.fuel <= 0) hint('fuel', 'Sem combustível: o trator anda devagar na reserva. Abasteça no posto do mercado.');
   if ((acc += dt) > .09) { const d = acc; acc = 0; const s = Math.sin(V.ry), c = Math.cos(V.ry); if (sp > .6) { for (const [x, , z] of [POS[0], POS[1]]) { const wx = vis.x + c * x + s * z, wz = vis.z - s * x + c * z; paint(wx, wz, .42, 3, 150, 14); if (sp > 2) FX.dust(wx - s * .5, vis.y + .15, wz - c * .5, 1); } } const ex = vis.x + s * .62, ez = vis.z + c * .62; FX.smoke(ex, vis.y + 2.05, ez, V.rpm); if (V.down && V.attached && (sp > .3 || (V.attached === 'carregadeira' && Math.abs(input.z) > .1))) { V.worked = true; workImplement(V.attached, vis.x, vis.z, V.ry, V.speed, d); } }
 }
 export const vpos = () => vis;
+/** emprestado a um funcionário: o modelo que aparece é o que ele dirige */
+export function lend(on) { V.lent = on; obj.visible = !on; }
 export function modernize() { V.mk2 = true; V.tank = 80; V.fuel = 80; tintTractor(obj, 205); emit('impl'); }
 export const saveVehicle = () => ({ owned: V.owned, mk2: V.mk2, fuel: V.fuel, attached: V.attached, x: vis.x, y: vis.y, z: vis.z, ry: V.ry, impl: Object.fromEntries(Object.entries(V.impl).map(([k, i]) => [k, { x: i.x, z: i.z, ry: i.ry, y: i.y, barn: i.barn, slot: i.slot }])) });
 export function loadVehicle(o) { V.owned = o.owned; if (o.mk2) modernize(); V.fuel = o.fuel; V.attached = o.attached; setPose(o.x, o.z, o.ry, o.y); for (const k in o.impl) { V.impl[k] = o.impl[k]; mountImpl(k); } }

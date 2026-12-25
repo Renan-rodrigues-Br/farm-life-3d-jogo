@@ -15,7 +15,7 @@ const spot = b => { const f = def(b).fence; if (f < 3) { const a = Math.random()
 function view(b, h) {
   const o = model('galinha'); h._o = o; h._p = {}; o.traverse(n => { h._p[n.name.split('_')[0]] ||= n; if (n.isMesh && n.material === MAT.matte) n.material = mats(h.c); }); h._x ??= spot(b); h._t = spot(b); h._st = 'idle'; h._w = Math.random() * 3; h._a = 0; h._ry = Math.random() * 6; scene.add(o);
 }
-export function addBird(b, o) { b.data.birds ||= []; const h = { id: ++seq, name: NAMES[Math.random() * NAMES.length | 0], c: ['#ffffff', '#d99a5b', '#8f6a4e', '#f0cf9a'][Math.random() * 4 | 0], food: 80, water: 80, mood: 70, egg: Math.random() * .4, age: 1, ...o }; b.data.birds.push(h); view(b, h); return h; }
+export function addBird(b, o) { b.data.birds ||= []; const h = { id: ++seq, name: NAMES[Math.random() * NAMES.length | 0], c: ['#ffffff', '#d99a5b', '#8f6a4e', '#f0cf9a'][Math.random() * 4 | 0], food: 55 + Math.random() * 45, water: 80, mood: 70, egg: Math.random() * .4, age: 1, ...o }; b.data.birds.push(h); view(b, h); return h; }
 export const coopWithRoom = () => list.find(b => b.type === 'galinheiro' && b.done && (b.data.birds?.length || 0) < cap(b));
 export const birds = () => list.reduce((n, b) => n + (b.data.birds?.length || 0), 0);
 export function sellBird(b, h) { b.data.birds.splice(b.data.birds.indexOf(h), 1); scene.remove(h._o); if (h._tag) scene.remove(h._tag); G.eco.earn(Math.round(PRICE * (h.age >= 1 ? .8 : .4) * (.5 + h.mood / 200))); sfx('cluck'); }
@@ -39,13 +39,15 @@ export const DIE = 1500; export function starve(b, h, dt) {
   if (h.sick >= 1) { const A = b.data.birds?.includes(h) ? b.data.birds : b.data.an; if (h === G.mount) G.dismount(); A.splice(A.indexOf(h), 1); h._o && scene.remove(h._o); if (h._tag) scene.remove(h._tag); emit('toast', { t: `${h.name} morreu de fome ou sede`, kind: 'warn' }); emit('died'); emit('save'); }
 }
 export const slaughter = (b, h) => { b.data.birds.splice(b.data.birds.indexOf(h), 1); scene.remove(h._o); if (h._tag) scene.remove(h._tag); give('frango', 2, [b.x, b.z]); sfx('chop'); emit('save'); };
+/** cada galinha tem o seu apetite: umas ficam com fome bem antes das outras */
+export const appetite = h => .62 + Math.abs(Math.sin(h.id * 78.233) * 43758.5453 % 1) * .85;
 /** lógica de vida, também usada ao dormir (dt grande em passos) */
 export function simAnimals(dt) {
   for (const b of list) {
     if (b.type !== 'galinheiro' || !b.done) continue; ini(b); const d = b.data; if (G.weather.rain > .3) d.drink = Math.min(100, d.drink + dt * .5);
     for (const h of [...d.birds]) {
-      h.food = Math.max(0, h.food - dt * UP * 118); h.water = Math.max(0, h.water - dt * UP * 110);
-      if (h.food < 65 && d.feed > 0) { const q = Math.min(d.feed, 7, dt * 4); d.feed -= q * (G.petSave?.() || 1); h.food = Math.min(100, h.food + q * 4.5); } if (h.water < 65 && d.drink > 0) { const q = Math.min(d.drink, 5, dt * 4); d.drink -= q; h.water = Math.min(100, h.water + q * 7); }
+      const ap = appetite(h); h.food = Math.max(0, h.food - dt * UP * 118 * ap); h.water = Math.max(0, h.water - dt * UP * 110);
+      if ((h.food < 40 + 22 * (ap % .37) / .37 || h._eat) && d.feed > 0) { const q = Math.min(d.feed, 7, dt * 4); d.feed -= q * (G.petSave?.() || 1); h.food = Math.min(100, h.food + q * 4.5); h._eat = h.food < 88; } else h._eat = false; if (h.water < 65 && d.drink > 0) { const q = Math.min(d.drink, 5, dt * 4); d.drink -= q; h.water = Math.min(100, h.water + q * 7); }
       const good = h.food > 25 && h.water > 25; h.mood = clamp(h.mood + dt * (good ? .09 : -.16), 0, 100); starve(b, h, dt); if (h.age < 1) h.age = Math.min(1, h.age + dt / 420 * (good ? 1 : .3));
       if (h.age >= 1 && good) { h.egg += dt / 195 * (G.petBoost?.() || 1) * (.4 + h.mood / 125); if (h.egg >= 1) { h.egg = 0; if (d.eggs.length < 24 + 10 * ((d.lvl || 1) - 1)) { d.eggs.push(spot(b)); emit('laid'); } } }
     }
