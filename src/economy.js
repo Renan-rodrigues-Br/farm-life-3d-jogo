@@ -15,7 +15,7 @@ import { sfx } from './audio.js';
 export const eco = { money: 150, k: {}, orders: [], earned: 0, sold: {} }; G.eco = eco;
 eco.earn = v => { v = Math.round(v); eco.money += v; eco.earned += v; sfx('coin'); emit('money', v); };
 eco.spend = v => { if (eco.money < v) { sfx('error'); emit('toast', { t: `Faltam ${money(v - eco.money)}`, kind: 'warn' }); return false; } eco.money -= v; emit('money', -v); return true; };
-export const price = k => Math.max(1, Math.round(ITEMS[k].price * (eco.k[k] ?? 1)));
+export const price = k => Math.max(1, Math.round(ITEMS[k].price * (eco.k[k] ?? 1) * (G.repK?.() ?? 1)));
 export const sellable = ['milho', 'tilapia', 'traira', 'dourado', 'peixe_frito', 'ovo', 'girassol', 'rosa', 'laranja', 'manga', 'goiaba', 'trigo', 'feijao', 'arroz', 'cafe_grao', 'cana', 'cenoura', 'tomate', 'abobora', 'pamonha', 'bolo', 'goiabada', 'doce_leite', 'pizza', 'bife', 'linguica_frita', 'carne', 'frango', 'linguica', 'queijo', 'leite', 'leite_cabra', 'la', 'ovo_pato', 'adubo', 'madeira', 'pedra', 'palha'];
 /** a vila é pequena: depois de 300 do mesmo produto no dia, Dona Neusa paga 60% */
 export const LOCAL = 300; export function saleValue(k, n) { const a = clamp(LOCAL - (eco.sold[k] || 0), 0, n); return (a + (n - a) * .6) * price(k); }

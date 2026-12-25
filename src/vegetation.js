@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { G, HALF, N, LOTS, MARKET, CITY, NORTH, inLake, rng, cell, cellX, cellZ, noise, lotAt, gateway, smooth, clamp } from './core.js';
 import { parts, instanced } from './assets.js';
-import { height, riverZ, maskAt } from './terrain.js';
+import { height, riverZ, maskAt, setGraded, graded } from './terrain.js';
 import { fixedCyl, drop } from './physics.js';
 
 const TILE = 13, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), col = new THREE.Color();
@@ -14,7 +14,7 @@ const h01 = c => { const v = Math.sin(c * 12.9898) * 43758.5453; return v - Math
 
 function setWeed(c, k) {
   const t = tiles[tileOf[c]]; if (!t) return; const a = h01(c), b = h01(c + 7777), x = cellX(c) + (a - .5) * .5, z = cellZ(c) + (b - .5) * .5;
-  const hgt = kill[c] ? 0 : .2 + (.95 + b * .5 - .2) * k; p.set(x, height(x, z) - (hgt ? 0 : 5), z); e.set(0, a * 6.28, 0); q.setFromEuler(e); s.set(1 + a * .25, Math.max(hgt, .001), 1 + a * .25);
+  const hgt = kill[c] || (graded[c] && !k) ? 0 : .2 + (.95 + b * .5 - .2) * k; p.set(x, height(x, z) - (hgt ? 0 : 5), z); e.set(0, a * 6.28, 0); q.setFromEuler(e); s.set(1 + a * .25, Math.max(hgt, .001), 1 + a * .25);
   m4.compose(p, q, s); t.setMatrixAt(slotOf[c], m4); t.instanceMatrix.needsUpdate = true;
 }
 // itens individuais
@@ -96,8 +96,9 @@ export function startVegetation(sv, lots = 9) {
 }
 export const saveVegetation = () => ({ veg: veg.slice(), kill: kill.slice(), st: Uint8Array.from(items, i => !i.alive || (i.fall && i.type !== 'tree') ? 2 : i.type === 'stump' || i.fall ? 1 : 0) });
 export function cutWeed(c) { if (!veg[c]) return false; veg[c] = 0; anim.set(c, 1); return true; }
-export function growWeed(c) { if (veg[c] || kill[c] || slotOf[c] < 0) return; veg[c] = 1; anim.set(c, -.01); }
+export function growWeed(c) { if (veg[c] || kill[c] || slotOf[c] < 0) return; setGraded(c, 0); veg[c] = 1; anim.set(c, -.01); }
 export function setBare(c, on) { if (slotOf[c] < 0) return; kill[c] = on ? 1 : 0; bare.dirty = true; if (on) veg[c] = 0; setWeed(c, veg[c]); }
+export const flatten = c => { if (setGraded(c, 1) !== false) setWeed(c, 0); };
 export const isBare = c => kill[c] === 1;
 /** a natureza volta devagar: a cada dia, um pouco de mato e, de vez em quando, uma muda, pedra ou arbusto onde já houve */
 export function regrow(free) {

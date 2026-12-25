@@ -5,6 +5,7 @@ import { height } from './terrain.js';
 import { inv, take, give, ITEMS, qtd } from './inventory.js';
 import { blocked } from './farming.js';
 import { eco, price, sellable } from './economy.js';
+import { addRep } from './reputation.js';
 import { sfx } from './audio.js';
 import * as FX from './effects.js';
 
@@ -27,11 +28,12 @@ function offer() {
   const c = pick(CHATS); return { kind: 'prosa', text: c[0], ans: c[1] };
 }
 export function spawnVisitor(force) {
-  const l = LOTS[0], [n, look] = pick(FOLK), p = G.makePerson(look); scene.add(p.obj); const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: mark, depthTest: false })); m.scale.setScalar(.6); m.position.y = 2.25; p.obj.add(m);
-  v = { name: n, p, m, x: l.gateX + (Math.random() - .5) * 2, z: 33, ry: Math.PI, st: 'vem', t: 0, ...offer(), ...force }; sfx('whistle', .5); emit('toast', { t: `${n} chegou ao sítio e quer falar com você` });
+  const l = LOTS[0], [n, look] = FOLK.find(f => f[0] === force?.name) || pick(FOLK), p = G.makePerson(look); scene.add(p.obj); const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: mark, depthTest: false })); m.scale.setScalar(.6); m.position.y = 2.25; p.obj.add(m);
+  v = { name: n, p, m, x: l.gateX + (Math.random() - .5) * 2, z: 33, ry: Math.PI, st: 'vem', t: 0, call: 0, ...offer(), ...force }; v.gate ??= friend(v.name) < HOME; if (!v.gate) { sfx('whistle', .5); emit('toast', { t: `${v.name}, que é de casa, entrou no sítio e quer falar com você` }); }
 }
 /* consideração: cresce a cada ajuda ou negócio e melhora o que a pessoa paga (até 25% a mais) */
-G.friends = {}; export const friend = n => G.friends[n] || 0; const like = (n, q) => { G.friends[n] = clamp(friend(n) + q, 0, 100); };
+G.friends = {}; export const friend = n => G.friends[n] || 0; /* com 40 de consideração a pessoa é de casa e entra no sítio; as outras chamam no portão */
+export const HOME = 40; const like = (n, q) => { const a = friend(n); G.friends[n] = clamp(a + q, 0, 100); if (a < HOME && G.friends[n] >= HOME) emit('toast', { t: `${n} agora é de casa e já pode entrar no sítio` }); }; export const FOLKS = FOLK.map(f => f[0]); export const caller = () => v && v.st === 'vem' && v.gate ? { name: v.name, left: Math.max(0, Math.ceil(WAIT - v.t)), x: v.x, z: v.z } : null; const WAIT = 130;
 const leave = again => { if (v) { v.st = 'vai'; v.t = 0; v.m.visible = false; v.again = !!again; } };
 /** quanto a pessoa paga por q unidades: levar menos do que pediu rende um pouco menos */
 export const payFor = (o, q) => { const f = o.kind === 'venda' ? 1 : (1 + friend(o.name) / 400) * (q < o.n ? .85 : 1); return Math.max(1, Math.round((o.kind === 'favor' ? (o.n * ITEMS[o.k].price * 2.2 + 25) : o.pay) * q / o.n * f)); };
@@ -45,20 +47,21 @@ export function answer(i, q) {
     if (all) again = 0; else { o.pay = Math.round(o.pay ? o.pay * (o.n - q) / o.n : 0); o.n -= q; t += ` Se arrumar mais ${qtd(o.k, o.n)}, me chame antes de eu ir.`; if (o.kind !== 'venda') o.text = `Ainda preciso de ${qtd(o.k, o.n)}. Conseguiu?`; else o.text = `Ainda tenho ${qtd(o.k, o.n)}. Quer levar?`; }
     FX.confetti(o.x, height(o.x, o.z) + 2, o.z);
   }
+  if (o === v) { v.met = 1; if (o.kind === 'prosa') { if (!o.rp) { o.rp = 1; addRep(3); } } else addRep(i === 0 ? (o.kind === 'favor' ? 6 : 4) : o.rp ? 0 : 1); o.rp = 1; }
   o.reply = t; if (o === v) { emit('visited', o.kind); leave(again); if (!again) { v.kind = 'prosa'; v.ans = null; v.again = true; } } return t;
 }
 /** fala com quem está por perto, mesmo quem já está indo embora: dá para mudar de ideia */
 export function visitAction(x, z) {
-  if (!v || (v.st === 'vai' && !v.again)) return null; const d = Math.hypot(v.x - x, v.z - z); if (d > 3) return null; const back = v.st === 'vai';
-  return { d: .15, label: back && v.kind !== 'prosa' ? `Mudar de ideia: ${v.name}` : `Falar com ${v.name}`, act: () => { if (back) { v.st = 'vem'; v.t = 55; v.m.visible = v.kind !== 'prosa'; } v.reply = null; if (!v.ans && v.kind === 'prosa') { const c = pick(CHATS); v.text = c[0]; v.ans = c[1]; } G.visit = v; emit('open', 'visita'); } };
+  if (!v || (v.st === 'vai' && !v.again)) return null; const d = Math.hypot(v.x - x, v.z - z); if (d > (v.gate ? 4 : 3)) return null; const back = v.st === 'vai';
+  return { d: .15, label: back && v.kind !== 'prosa' ? `Mudar de ideia: ${v.name}` : `${v.gate ? 'Atender no portão: ' : 'Falar com '}${v.name}`, act: () => { if (back) { v.st = 'vem'; v.t = 55; v.m.visible = v.kind !== 'prosa'; } v.reply = null; if (!v.ans && v.kind === 'prosa') { const c = pick(CHATS); v.text = c[0]; v.ans = c[1]; } G.visit = v; emit('open', 'visita'); } };
 }
 /** conversa com qualquer pessoa: funcionários e gente da vila */
 export function chatWith(name, text, ans) { if (!text) { const c = pick(CHATS); text = c[0]; ans = c[1]; } G.visit = { free: 1, name, kind: 'prosa', text, ans }; emit('open', 'visita'); }
 export function updateVisitors(dt) {
-  if (!v) { const ok = G.mode === 'play' && G.hour > 7 && G.hour < 17.5 && !G.inside && !G.vehicle.driving && LOTS[0].owned && Math.abs(G.px - LOTS[0].gateX) < 60 && G.pz < 40; if (ok && (wait -= dt) < 0) { wait = 110 + Math.random() * 130; spawnVisitor(); } return; }
+  if (!v) { const ok = G.mode === 'play' && G.hour > 7 && G.hour < 17.5 && !G.inside && !G.vehicle.driving && LOTS[0].owned && Math.abs(G.px - LOTS[0].gateX) < 60 && G.pz < 40; if (ok && (wait -= dt) < 0) { wait = (110 + Math.random() * 130) * (G.repFlow?.() ?? 1); spawnVisitor(); } return; }
   const o = v.p.obj; v.t += dt; let sp = 0; const d = Math.hypot(G.px - v.x, G.pz - v.z), l = LOTS[0]; let g = null;
-  if (v.st === 'vem') g = v.z > 25 ? [l.gateX, 24] : d > 2.4 && !G.inside ? [G.px, G.pz] : null; else g = v.again && d < 3.2 ? null : v.z < 24 ? [l.gateX, 25] : [l.gateX - 14, 35];
+  if (v.st === 'vem' && v.gate) { const x = l.gateX - 1.3, z = 27.2; g = Math.hypot(x - v.x, z - v.z) > (v.at ? .6 : .3) ? [x, z] : null; if (!g && !v.at) { v.at = 1; v.t = 0; } if (v.at && v.t > v.call && G.mode === 'play') { v.call += 32; sfx('bell', clamp(1.1 - d / 90, .25, .9)); if (v.call < 40) emit('toast', { t: `${v.name} está chamando no portão: "Ô de casa!"` }); else if (v.call > 90) emit('toast', { t: `${v.name} continua no portão e já vai embora`, kind: 'warn' }); } } else if (v.st === 'vem') g = v.z > 25 ? [l.gateX, 24] : d > 2.4 && !G.inside ? [G.px, G.pz] : null; else g = v.again && d < 3.6 ? null : v.z < 24 && !v.gate ? [l.gateX, 25] : [l.gateX - 14, 35];
   if (g) { const a = Math.atan2(g[0] - v.x, g[1] - v.z); let go = a; for (const q of [0, .6, -.6, 1.2, -1.2, 1.9, -1.9]) { const c = cell(v.x + Math.sin(a + q) * 1.1, v.z + Math.cos(a + q) * 1.1); if (c < 0 || !blocked[c]) { go = a + q; break; } } sp = v.st === 'vem' ? clamp(1 + d * .35, 2, 4.2) : v.again ? 1.5 : 2.4; v.x += Math.sin(go) * sp * dt; v.z += Math.cos(go) * sp * dt; v.ry += angDiff(v.ry, go) * Math.min(1, dt * 7); } else v.ry += angDiff(v.ry, Math.atan2(G.px - v.x, G.pz - v.z)) * Math.min(1, dt * 6);
   o.visible = d < 90; o.position.set(v.x, height(v.x, v.z), v.z); o.rotation.y = v.ry; { const q = G.near(o.position); v.m.scale.setScalar(.55 * q); v.m.position.y = 1.98 + .27 * q + Math.sin(v.t * 4) * .05; v.m.material.opacity = G.indoor ? 0 : 1; } v.p.pose(sp ? 'walk' : 'idle', dt, sp);
-  if (v.st === 'vem' && v.t > 100 && G.mode === 'play') { emit('toast', { t: `${v.name} cansou de esperar e foi embora` }); leave(1); } if (v.st === 'vai' && (v.t > 70 || v.z > 34) && !(G.mode === 'panel' && G.visit === v)) { scene.remove(o); v = null; }
+  if (v.st === 'vem' && v.t > (v.gate ? WAIT : 100) && (v.at || !v.gate) && G.mode === 'play') { if (v.met) leave(1); else { addRep(v.gate ? -4 : -2, `${v.name} cansou de esperar e foi embora.`); if (!v.gate) like(v.name, -3); leave(1); } } if (v.st === 'vai' && (v.t > 70 || v.z > 34) && !(G.mode === 'panel' && G.visit === v)) { scene.remove(o); v = null; }
 }

@@ -1,6 +1,7 @@
 // TerrainSystem: relevo, solo pintável (arado, molhado, estrada, pneus), rio e montanhas.
 import * as THREE from 'three';
 import { G, HALF, N, clamp, lerp, smooth, noise, fbm, cell, LOTS, MARKET, CITY, BRIDGE, NORTH, lotAt } from './core.js';
+import { grass as seaG } from './season.js';
 import { setGround } from './physics.js';
 
 const V = N + 1, M = 480; export const H = new Float32Array(V * V);
@@ -13,7 +14,7 @@ export function baseHeight(x, z) {
   h += smooth(86, 135, e) * smooth(0, 22, ld) * 15 * (.35 + fbm(x * .02, z * .02)) + smooth(130, 330, e) * 75 * Math.pow(fbm(x * .008 + 3, z * .008), 1.3);
   h = lerp(h, .2, (1 - smooth(4.5, 9, Math.abs(z - 36.5))) * (1 - smooth(84, 112, Math.abs(x))));                                         // estrada
   h = lerp(h, .2, (1 - smooth(17, 25, Math.abs(x - 17))) * (1 - smooth(9, 14, Math.abs(z - 49))));  // pátio do mercado
-  h = lerp(h, .2, (1 - smooth(0, 4, Math.max(CITY.x0 - x, x - CITY.x1))) * (1 - smooth(0, 6, Math.max(CITY.z0 - z, z - CITY.z1))));  // pátio da cidade
+  h = lerp(h, .2, (1 - smooth(0, 4, CITY.x0 - x)) * (1 - smooth(0, 60, x - CITY.x1)) * (1 - smooth(0, 7, CITY.z0 - z)) * (1 - smooth(0, z > 34 ? 14 : 6, z - CITY.z1)));  // pátio da cidade
   for (const l of LOTS) if (l.id === 5) { if (z > 36 && z < 72) h = lerp(h, .2, (1 - smooth(3, 6, Math.abs(x - l.gateX))) * (1 - smooth(68, 72, z))); } else if (l.far) h = lerp(h, .2, (1 - smooth(2.5, 5, Math.abs(z - NORTH))) * (1 - smooth(2, 8, Math.max(-82 - x, x - 112)))); else if (l.south) { if (z > 36 && z < 54) h = lerp(h, .2, (1 - smooth(2.5, 5, Math.abs(x - l.gateX))) * (1 - smooth(46, 51, z))); } else if (z > 20 && z < 38) h = lerp(h, .2, (1 - smooth(2.5, 5, Math.abs(x - l.gateX))) * smooth(20, 25, z));
   const rd = Math.abs(z - riverZ(x)) - riverW(x); h = lerp(-2.2, h, smooth(-3.5, 5, rd));
   h = lerp(h, .12, (1 - smooth(2.3, 3.4, Math.abs(x - BRIDGE.x))) * (1 - smooth(0, 4, Math.max(BRIDGE.z0 - z, z - BRIDGE.z1))));
@@ -35,6 +36,11 @@ export function paint(x, z, r, ch, val, add) {
   maskDirty = true;
 }
 export function paintCell(c, ch, val) { const i = (c % N) * 2, j = Math.floor(c / N) * 2; for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) mask[(i + a + (j + b) * M) * 4 + ch] = val; maskDirty = true; }
+/* chão nivelado: fica como terra lisa e clara até arar, construir ou o mato voltar */
+export const graded = new Uint8Array(N * N); export function setGraded(c, on) { if (c < 0 || graded[c] === on) return; graded[c] = on; paintCell(c, 1, on ? 255 : 0); }
+export const saveGraded = () => { const a = []; for (let c = 0; c < graded.length; c++) if (graded[c]) a.push(c); return a; };
+/** desnível em volta de um ponto, em metros */
+export const bump = (x, z, r = 1) => { let a = 1e9, b = -1e9; for (const [i, j] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, r], [r, -r], [-r, -r]]) { const h = height(x + i, z + j); a = Math.min(a, h); b = Math.max(b, h); } return b - a; };
 export const maskAt = (x, z, ch) => { const i = clamp((x + HALF) * 2 | 0, 0, M - 1), j = clamp((z + HALF) * 2 | 0, 0, M - 1); return mask[(i + j * M) * 4 + ch]; };
 
 function tex(draw, s = 512) { const c = document.createElement('canvas'); c.width = c.height = s; draw(c.getContext('2d'), s); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.encoding = THREE.sRGBEncoding; return t; }
@@ -54,15 +60,15 @@ function material() {
   mat = new THREE.MeshStandardMaterial({ roughness: .97 });
   const g = grassTex(), d = dirtTex();
   mat.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { tG: { value: g }, tD: { value: d }, tM: { value: maskT }, uRain: G.wetness });
+    Object.assign(s.uniforms, { uSea: seaG, tG: { value: g }, tD: { value: d }, tM: { value: maskT }, uRain: G.wetness });
     s.vertexShader = 'varying vec3 vW;varying float vNy;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(position,1.)).xyz; vNy=normal.y;');
-    s.fragmentShader = `varying vec3 vW;varying float vNy;uniform sampler2D tG,tD,tM;uniform float uRain;
+    s.fragmentShader = `varying vec3 vW;varying float vNy;uniform sampler2D tG,tD,tM;uniform float uRain;uniform vec3 uSea;
       float h2(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);} float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
       vec3 lin(vec3 c){return pow(c,vec3(2.2));} float wetG=0.;\n` + s.fragmentShader.replace('#include <map_fragment>', `
       vec2 p=vW.xz; vec4 m=texture2D(tM,(p+${HALF}.)/${N}.); if(max(abs(p.x),abs(p.y))>${HALF - .5}) m=vec4(0.);
       float big=n2(p*.045)*.6+n2(p*.17)*.4, det=n2(p*2.3);
       vec3 gr=lin(texture2D(tG,p*.23).rgb)*.6+lin(texture2D(tG,p.yx*.061).rgb)*.5;
-      gr*=mix(vec3(.72,.86,.55),vec3(1.28,1.13,.8),big);
+      gr*=mix(vec3(.72,.86,.55),vec3(1.28,1.13,.8),big)*uSea;
       vec3 di=lin(texture2D(tD,p*.21).rgb)*(.75+.5*big);
       vec3 rock=vec3(.27,.25,.22)*(.7+.6*n2(p*.4));
       float hi=smoothstep(26.,60.,vW.y+n2(p*.05)*12.); vec3 col=mix(gr,mix(gr*vec3(.7,.85,.8),rock,.55),hi);
@@ -70,7 +76,7 @@ function material() {
       float shore=smoothstep(-.2,-.5,vW.y+det*.12); col=mix(col,vec3(.52,.42,.26)*(.8+.3*det),shore);
       float wear=smoothstep(.25,.75,m.a+(det-.5)*.35)*.75; col=mix(col,di*.92,wear);
       float road=smoothstep(.35,.62,m.b+(det-.5)*.4); col=mix(col,di*vec3(1.,1.03,1.05),road);
-      float till=smoothstep(.36,.6,m.r+(det-.5)*.14); float fur=.5+.5*sin(p.x*12.566);
+      float till=smoothstep(.36,.6,m.r+(det-.5)*.14); float gd=smoothstep(.4,.6,m.g+(det-.5)*.12)*(1.-till); col=mix(col,mix(di,vec3(.46,.27,.115),.7)*(.93+.1*sin(p.y*18.)+.06*det),gd*.92); float fur=.5+.5*sin(p.x*12.566);
       vec3 so=di*vec3(.52,.44,.4)*(.55+.75*fur)*(.85+.3*det); col=mix(col,so,till);
       wetG=max(m.g*till,uRain*.55); col*=1.-.48*wetG; diffuseColor.rgb=col;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=roughness-.42*wetG;');
@@ -104,6 +110,7 @@ export function initTerrain(scene) {
   for (const l of LOTS) if (!l.far) for (let z = l.south ? 37 : 22; z <= (l.south ? 49 : 36); z++) paint(l.gateX, z, 1.9, 2, 255);
   for (let x = 1; x <= 38; x++) for (let z = 40; z <= 52; z += 1) paint(x, z, 1.6, 2, 235);
   for (let x = CITY.x0 + 2; x <= CITY.x1; x++) for (let z = 13; z <= CITY.z1; z++) paint(x, z, 1.6, 2, 235); for (let z = 30; z <= 37; z++) for (let x = CITY.gate - 3; x <= CITY.gate + 3; x++) paint(x, z, 1.4, 2, 255);
+  for (let x = 84; x <= 117; x++) for (let z = -46; z <= -9; z++) paint(x, z, 1.1, 2, 255); for (let z = -10; z <= 13; z++) for (let x = 84; x <= 87; x++) paint(x, z, 1, 2, 255);
   // água
   const wm = new THREE.ShaderMaterial({
     transparent: true, fog: false, uniforms: G.waterU = { t: { value: 0 }, sun: { value: new THREE.Vector3(0, 1, 0) }, sky: { value: new THREE.Color() }, fogC: { value: new THREE.Color() }, light: { value: 1 }, fogD: { value: .004 } },
@@ -142,5 +149,5 @@ export function updateTerrain(dt) {
 }
 export const saveTerrain = () => Float32Array.from(H);
 const resetH = (x0, x1, z0, z1) => { for (let z = Math.max(-HALF, z0); z <= Math.min(HALF, z1); z++) for (let x = Math.max(-HALF, x0); x <= Math.min(HALF, x1); x++) if (!lotAt(x, z, -1)?.owned) H[x + HALF + (z + HALF) * V] = baseHeight(x, z); };
-export function loadTerrain(h, lots = 9) { H.set(h); if (lots < 9) { resetH(-HALF, HALF, -HALF, -40); resetH(-42, 70, 41, HALF); } if (lots < 5) for (const l of LOTS) if (l.south) for (let z = 40; z <= l.z1 + 24; z++) for (let x = l.x0 - 24; x <= l.x1 + 24; x++) if (Math.abs(x) <= HALF && z <= HALF) H[x + HALF + (z + HALF) * V] = baseHeight(x, z); for (let z = CITY.z0 - 8; z <= CITY.z1 + 8; z++) for (let x = CITY.x0 - 3; x <= HALF; x++) H[x + HALF + (z + HALF) * V] = baseHeight(x, z); /* a cidade nasceu depois dos primeiros salvamentos */ chunks.forEach(fillChunk); setGround(H); tH.needsUpdate = true; }
-export const mapColor = (x, z) => { const h = height(x, z); if (h < -.5) return [70, 150, 175]; if (maskAt(x, z, 2) > 120) return [205, 160, 110]; if (maskAt(x, z, 0) > 120) return [120, 76, 48]; const s = clamp(h * 5, -5, 60); return [112 - s * .4, 150 - s * .5, 62]; };
+export function loadTerrain(h, lots = 9) { H.set(h); if (lots < 9) { resetH(-HALF, HALF, -HALF, -40); resetH(-42, 70, 41, HALF); } if (lots < 5) for (const l of LOTS) if (l.south) for (let z = 40; z <= l.z1 + 24; z++) for (let x = l.x0 - 24; x <= l.x1 + 24; x++) if (Math.abs(x) <= HALF && z <= HALF) H[x + HALF + (z + HALF) * V] = baseHeight(x, z); for (let z = CITY.z0 - 9; z <= CITY.z1 + 15; z++) for (let x = CITY.x0 - 3; x <= HALF; x++) H[x + HALF + (z + HALF) * V] = baseHeight(x, z); /* a cidade nasceu depois dos primeiros salvamentos */ chunks.forEach(fillChunk); setGround(H); tH.needsUpdate = true; }
+export const mapColor = (x, z) => { const h = height(x, z); if (h < -.5) return [70, 150, 175]; if (maskAt(x, z, 2) > 120) return [205, 160, 110]; if (maskAt(x, z, 0) > 120) return [120, 76, 48]; if (maskAt(x, z, 1) > 120) return [226, 178, 112]; const s = clamp(h * 5, -5, 60); return [112 - s * .4, 150 - s * .5, 62]; };

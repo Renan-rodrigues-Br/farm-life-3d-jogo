@@ -1,8 +1,8 @@
 // LandCleaningSystem: o que cada ferramenta ou implemento faz no terreno.
 import { G, emit, cellsIn, cellsRect, cellX, cellZ, ownedAt, lotAt } from './core.js';
-import { veg, cutWeed, hit, touch, nearest, around } from './vegetation.js';
+import { veg, cutWeed, hit, touch, nearest, around, flatten } from './vegetation.js';
 import { give } from './inventory.js';
-import { height, level, paint } from './terrain.js';
+import { height, level, paint, graded, bump } from './terrain.js';
 import { harvest, till, plant, water, soilState, soil, blocked, restore, CROPS } from './farming.js';
 import * as FX from './effects.js';
 import { sfx } from './audio.js';
@@ -60,6 +60,6 @@ export function workImplement(k, x, z, ry, speed, dt) {
   if (k === 'semeadeira') { let n = 0, need = false; cellsRect(wx, wz, ry, I.hw, .7, c => { if (soilState(c) !== 'arado') return; if (!G.inv.take(CROPS[G.seed].item, 1)) { need = true; return; } plant(c, G.seed); n++; }); if (n) sfx('sow', .5); else if (need) hint('seed', `Acabou: ${CROPS[G.seed].name.toLowerCase()}. Compre sementes ou toque no implemento para trocar.`); }
   if (k === 'pulverizador') { let n = 0; cellsRect(wx, wz, ry, I.hw, .8, c => { if (water(c)) n++; }); if (n) { FX.splash(wx, y + .5, wz); sfx('water', .3); } }
   if (k === 'colheitadeira') { let n = 0; cellsRect(wx, wz, ry, I.hw, .8, c => { if (harvest(c)) n++; }); if (n) { sfx('cut', .6); FX.clippings(wx, y + .6, wz); } }
-  if (k === 'niveladora') { let bad = false; cellsRect(wx, wz, ry, 1.5, 1.2, c => { if (blocked[c]) bad = true; }); if (bad) return; const d = level(wx, wz, 2.1, Math.min(1, dt * 3)); if (d > .002) { FX.dust(wx, y + .15, wz, 1); emit('graded', d); } cellsRect(wx, wz, ry, I.hw, .7, c => { if (soil[c] && soilState(c) === 'arado') restore(c); }); }
+  if (k === 'niveladora') { let bad = false; cellsRect(wx, wz, ry, 1.5, 1.2, c => { if (blocked[c]) bad = true; }); if (bad) return; const d = level(wx, wz, 2.1, Math.min(1, dt * 5)); if (d > .002) { FX.dust(wx, y + .15, wz, 1); emit('graded', d); } cellsRect(wx, wz, ry, I.hw, .7, c => { if (soil[c] && soilState(c) === 'arado') restore(c); }); let w = 0; cellsRect(wx - Math.sin(ry) * .8, wz - Math.cos(ry) * .8, ry, I.hw, .7, (c, u, v) => { const st = soilState(c); if (st === 'mato') w++; else if (st === 'livre' && !graded[c] && bump(u, v) < .16) flatten(c); }); if (w > 3) hint('weed', 'Aqui tem mato: corte antes, com o triturador, para o chão ficar pronto.'); }
   if (k === 'carregadeira') for (const b of around(wx, wz, 1.55, ['rock', 'stump', 'bush'])) breakItem(b, dt * 13, x, z);
 }

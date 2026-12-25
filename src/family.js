@@ -13,16 +13,20 @@ import * as FX from './effects.js';
 
 export const PEOPLE = {
   jessica: { name: 'Jéssica', look: { model: 'esposa' }, bio: 'Cresceu na roça e quer ter o próprio sítio', likes: ['rosa', 'girassol', 'bolo'], spot: [8.6, -5.8], talk: ['Adoro ver o sol nascer na plantação.', 'Seu sítio está ficando bonito, viu?', 'Um dia quero ter a minha horta e uma casa cheia.', 'Gosto de quem acorda cedo para cuidar dos bichos.'] },
+  helena: { name: 'Helena', look: { model: 'esposa', hair2: '#b3401c', hue: 285 }, bio: 'Cuida da horta e das flores da vila', likes: ['girassol', 'queijo', 'pamonha'], spot: [-10.5, -6.4], talk: ['Os girassóis do meu canteiro abriram hoje.', 'Gosto de quem acorda cedo para regar a roça.', 'Queijo fresco com café, tem coisa melhor?', 'Seu sítio está dando o que falar na vila, viu?'] },
+  marina: { name: 'Marina', look: { model: 'esposa', hair2: '#2a1d1a', hue: 175 }, bio: 'Professora da escola rural', likes: ['laranja', 'manga', 'goiaba'], spot: [12.4, -8.2], talk: ['As crianças adoraram a visita às galinhas.', 'Fruta colhida no pé tem outro gosto.', 'Você já viu o rio no fim da tarde?', 'Um dia trago a turma para conhecer a sua fazenda.'] },
 };
-// vizinhas da vila: dá para prosear, mas quem pode virar esposa é a Jéssica
+// vizinha da vila: dá para prosear, mas não para namorar
 const NEIGH = {
-  helena: { name: 'Helena', look: { hair: 'cabelo_rabo', tint: '#5a3018', hue: 285 }, bio: 'Cuida da horta da vila', likes: ['rosa', 'girassol'], spot: [-10.5, -6.4], talk: ['As rosas do meu canteiro abriram hoje.', 'Gosto de quem acorda cedo para regar a roça.', 'Seu sítio está ficando bonito, viu?'] },
-  marina: { name: 'Marina', look: { hair: 'cabelo_longo', tint: '#1d1512', hue: 175 }, bio: 'Professora da escola rural', likes: ['laranja', 'manga', 'goiaba'], spot: [12.4, -8.2], talk: ['As crianças adoraram a visita às galinhas.', 'Fruta colhida no pé tem outro gosto.', 'Você já viu o rio no fim da tarde?'] },
   dandara: { name: 'Dandara', look: { hair: 'cabelo_cachos', tint: '#2b1a12', hue: 45, skin: '#c98f6a' }, bio: 'Faz os bolos da festa da vila', likes: ['bolo', 'pamonha', 'queijo'], spot: [-14.5, -10.5], talk: ['Bolo de fubá bom leva milho fresco.', 'Sábado tem festa, vai aparecer?', 'Sinto o cheiro do seu fogão daqui!'] },
 };
 const ALL = { ...PEOPLE, ...NEIGH }; export const fam = { met: {}, spouse: null, since: 0, crib: false, gest: 0, kids: [] }; export const RING = 1200, ROOM = 800, LEVEL = 3;
 const NM = { f: ['Ana', 'Luiza', 'Clara', 'Bia'], m: ['Pedro', 'Davi', 'Miguel', 'João'] }; let scene, W = {}, crib = null;
 const person = (id, look, x, z, s = 1) => { const p = G.makePerson({ ...look, kid: s < 1 }), w = { id, p, x, z, ry: 0, w: Math.random() * 3 }; p.obj.scale.setScalar(s); scene.add(p.obj); return w; };
+/** onde está cada pessoa agora; com vis, só se estiver à vista */
+export const whereIs = (k, vis) => { const w = W[k]; if (vis) return w && w.p.obj.visible; if (w) return [w.x, w.z]; const s = ALL[k]?.spot; return s ? [MARKET.x + s[0], MARKET.z + s[1]] : null; };
+/** elas aparecem na fase 3 ou assim que a missão do presente chegar */
+export const openHeart = () => G.prog.level >= LEVEL || G.prog.mission >= 25;
 export const newHouse = () => homeTier() > 0 && bestHome(); const house = bestHome;
 export function initFamily(s) { scene = s; on('midnight', morning); }
 export const heart = k => fam.met[k]?.pts || 0; const today = k => { const m = fam.met[k] ||= { pts: 0, day: 0, talk: 0, gifts: 0 }; if (m.day !== G.day) { m.day = G.day; m.talk = 0; m.gifts = 0; } return m; }; export const state = today;
@@ -45,14 +49,14 @@ function morning() {
   if (fam.spouse) { const n = PEOPLE[fam.spouse].name; let t = 'deixou café e pamonha prontos'; give('cafe', 1); give('pamonha', 1); let e = 0; for (const b of list) if (b.type === 'galinheiro' && b.data.eggs?.length) { const g = give('ovo', b.data.eggs.length); b.data.eggs.splice(0, g); e += g; } if (e) { emit('egg', e); t += ` e recolheu ${e} ovos`; } emit('toast', { t: `${n} ${t}` }); }
   const help = fam.kids.filter(k => ageOf(k) >= 4); if (help.length) { let f = 0; for (const b of list) if (b.type === 'galinheiro' && b.data.birds?.length && f < help.length) { f++; b.data.feed = Math.max(b.data.feed || 0, 70); b.data.drink = 100; } if (f) emit('toast', { t: `${help[0].name} cuidou das galinhas hoje cedo` }); } emit('save');
 }
-export function famAction(x, z) { let r = null; for (const k in W) { const w = W[k]; if (!w.p.obj.visible) continue; const d = Math.hypot(w.x - x, w.z - z); if (d < 2.1 && (!r || d < r.d)) { const kid = w.kid; r = { d: d - 1.2, label: kid ? `Brincar com ${kid.name}` : `Conversar com ${ALL[k].name}`, act: () => { if (kid) { if (kid.day !== G.day) { kid.day = G.day; G.vit.rest = Math.min(100, G.vit.rest + 12); emit('vit'); G.prog.add(5); } w.joy = 2; sfx('stage'); FX.confetti(w.x, height(w.x, w.z) + 1.2, w.z); } else if (NEIGH[k]) { const t = NEIGH[k].talk; w.ry = Math.atan2(x - w.x, z - w.z); chatWith(NEIGH[k].name, t[Math.random() * t.length | 0], [['Que bom saber!', 'Volte sempre para prosear.'], ['Depois a gente se fala.', 'Vai com Deus, bom trabalho!']]); } else { G.famSel = k; emit('open', 'pessoa'); } } }; } } return r; }
+export function famAction(x, z) { let r = null; for (const k in W) { const w = W[k]; if (!w.p.obj.visible) continue; const d = Math.hypot(w.x - x, w.z - z); if (d < 2.6 && (!r || d - 2.6 < r.d)) { const kid = w.kid; r = { d: d - 2.6, label: kid ? `Brincar com ${kid.name}` : `Conversar com ${ALL[k].name}`, act: () => { if (kid) { if (kid.day !== G.day) { kid.day = G.day; G.vit.rest = Math.min(100, G.vit.rest + 12); emit('vit'); G.prog.add(5); } w.joy = 2; sfx('stage'); FX.confetti(w.x, height(w.x, w.z) + 1.2, w.z); } else if (NEIGH[k] || (fam.spouse && k !== fam.spouse)) { const t = ALL[k].talk; w.ry = Math.atan2(x - w.x, z - w.z); chatWith(ALL[k].name, t[Math.random() * t.length | 0], [['Que bom saber!', 'Volte sempre para prosear.'], ['Depois a gente se fala.', 'Vai com Deus, bom trabalho!']]); } else { G.famSel = k; emit('open', 'pessoa'); } } }; } } return r; }
 function wander(w, dt, cx, cz, R, v) {
   w.w -= dt; if (!w.g || w.w < 0) { w.w = 3 + Math.random() * 7; w.g = [cx + (Math.random() - .5) * 2 * R, cz + (Math.random() - .5) * R]; if (Math.random() < .35) w.g = null; } if (!w.g) return 0; const dx = w.g[0] - w.x, dz = w.g[1] - w.z, l = Math.hypot(dx, dz); if (l < .3) return 0; const a = Math.atan2(dx, dz), c = cell(w.x + Math.sin(a) * .8, w.z + Math.cos(a) * .8); if (c >= 0 && blocked[c] && !blocked[cell(w.x, w.z)]) { w.g = null; return 0; }
   w.x += Math.sin(a) * v * dt; w.z += Math.cos(a) * v * dt; w.ry += angDiff(w.ry, a) * Math.min(1, dt * 7); return v;
 }
 export function updateFamily(dt) {
   const night = G.hour > 19 || G.hour < 6, H = house(), IN = G.inside && G.inside === H ? H : null; const want = {};
-  if (fam.spouse) want[fam.spouse] = 1; if (G.prog.level >= LEVEL) for (const k in fam.spouse ? NEIGH : ALL) want[k] = 1; fam.kids.forEach((k, i) => { if (ageOf(k) >= 3) want['kid' + i] = k; });
+  if (fam.spouse) want[fam.spouse] = 1; if (openHeart()) for (const k in ALL) want[k] = 1; fam.kids.forEach((k, i) => { if (ageOf(k) >= 3) want['kid' + i] = k; });
   for (const id in W) if (!want[id]) { scene.remove(W[id].p.obj); delete W[id]; }
   for (const id in want) {
     const kid = want[id] === 1 ? null : want[id]; let w = W[id]; if (!w) { if (kid) { const [x, z] = G.homeXZ(); w = W[id] = person(id, lookOf(kid), x - 1, z + 1, sizeOf(kid)); w.kid = kid; } else if (id === fam.spouse) { const [x, z] = G.homeXZ(); w = W[id] = person(id, PEOPLE[id].look, x + 1, z); } else { const s = ALL[id].spot; w = W[id] = person(id, ALL[id].look, MARKET.x + s[0], MARKET.z + s[1]); w.ry = Math.PI; } }

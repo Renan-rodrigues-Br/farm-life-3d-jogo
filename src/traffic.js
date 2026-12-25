@@ -9,6 +9,7 @@ import { inv, take, ITEMS, qtd } from './inventory.js';
 import { blocked } from './farming.js';
 import { list, BUILDINGS } from './construction.js';
 import { eco, price, sellable, forSale } from './economy.js'; import { cargoView } from './cargo.js';
+import { addRep } from './reputation.js';
 import { sfx } from './audio.js';
 import * as FX from './effects.js';
 
@@ -42,7 +43,7 @@ on('unbuild', b => { if (b.type === 'banca') for (const k in b.data.st || {}) in
 function showStall(b) { const s = stall(b), id = Object.keys(s).map(k => k + Math.ceil(s[k] / 25)).join(); if (b._v === id && b._g?.parent) return; b._v = id; if (!b._g?.parent) { b._g = new THREE.Group(); b.obj.add(b._g); b._cv = cargoView(b._g, [[-1.35, .1, 1.35], [-.8, .1, 1.35], [-.25, .1, 1.35], [.3, .1, 1.35], [.85, .1, 1.35], [1.4, .1, 1.35], [-1.1, .38, 1.3], [-.52, .38, 1.3], [.02, .38, 1.3], [.57, .38, 1.3]], .95); } b._cv.set(s); }
 function stallSale(c) { const s = stall(c.stall), q = Math.min(c.n, s[c.k] || 0); if (!q) { c.mood = -1; c.st = 'volta'; c.t2 = 0; return; } const pay = Math.max(1, Math.round(c.pay * q / c.n)); s[c.k] -= q; if (!s[c.k]) delete s[c.k]; eco.earn(pay); emit('sold', { k: c.k, n: q, v: pay }); G.prog.add(3 + q); emit('client'); emit('toast', { t: `Vendinha: ${qtd(c.k, q)} por ${money(pay)}` }); if (!stallSum(c.stall)) emit('toast', { t: 'A vendinha ficou vazia. Ponha mais produtos.', kind: 'warn' }); c.mood = 1; c.st = 'volta'; c.t2 = 0; }
 const stand = () => list.find(b => b.type === 'banca' && b.done);
-const spots = i => { const b = stand(); if (b) { const c = Math.cos(b.ry), s = Math.sin(b.ry), x = (i - 1) * 1.5, z = 2.35 + (i % 2) * .5; return [b.x + x * c + z * s, b.z - x * s + z * c, Math.atan2(-s, -c)]; } const l = LOTS[0]; return [l.gateX + 2.6 + i * 1.6, 23.4, Math.PI]; };
+const spots = i => { const b = stand(); if (b) { const c = Math.cos(b.ry), s = Math.sin(b.ry), x = (i - 1) * 1.5, z = 2.35 + (i % 2) * .5; return [b.x + x * c + z * s, b.z - x * s + z * c, Math.atan2(-s, -c)]; } const l = LOTS[0]; return [l.gateX + 1.2 + i * 1.5, 27.3, Math.PI]; }; /* sem vendinha, o cliente espera do lado de fora do portão */
 function wish() {
   const S = stand(); if (S) { const s = stall(S), k = pick(Object.keys(s)); if (!k) return null; return [k, clamp(Math.round((30 + G.prog.level * 28) * (.5 + Math.random()) / ITEMS[k].price), 1, Math.min(16, s[k]))]; }
   const own = sellable.filter(k => inv[k] > 0 && !['palha', 'madeira', 'pedra'].includes(k)), can = ['milho', ...(G.count('galinheiro') ? ['ovo', 'ovo'] : []), ...(G.count('curral') ? ['leite', 'leite'] : []), ...(G.count('aprisco') ? ['la', 'leite_cabra'] : []), ...['laranja', 'manga', 'goiaba'].filter(f => G.count('pe_' + f))], k = own.length && Math.random() < .7 ? pick(own) : pick(can), cost = ITEMS[k].price, n = clamp(Math.round((30 + G.prog.level * 28) * (.5 + Math.random()) / cost), 1, 16); return [k, n];
@@ -52,29 +53,29 @@ export function spawnClient(k, n) { // chega de carro, estaciona no acostamento 
   const cl = { i, k: w[0], n: w[1], c, st: 'carro', t: 0, max: stand() ? 150 : 110, x: 0, z: 0, ry: 0, mood: 0, pay: Math.round(w[1] * price(w[0]) * (stand() ? 1.55 : 1.35)) + 2 }; { const S = stand(); if (S && (stall(S)[cl.k] || !k)) cl.stall = S; } cl.p = G.makePerson(pick(LOOKS)); cl.p.obj.visible = false; scene.add(cl.p.obj); cl.b = bubble(cl); cl.b.visible = false; cl.p.obj.add(cl.b);
   c.stop = l.gateX + [7, 12.5, -7][i] + 0; c.pz = 32.4; c.arrive = () => { cl.st = 'vem'; cl.x = c.x; cl.z = c.z - 1.4; sfx('door'); cl.p.obj.visible = true; }; clients.push(cl); return cl;
 }
-const path = c => { const l = LOTS[0], [sx, sz, sr] = spots(c.i); return c.z > 27.5 ? [l.gateX + clamp(c.x - l.gateX, -1.5, 1.5), 26.4] : [sx, sz, sr]; };
+const path = c => { const l = LOTS[0], [sx, sz, sr] = spots(c.i); return c.z > 27.5 && stand() ? [l.gateX + clamp(c.x - l.gateX, -1.5, 1.5), 26.4] : [sx, sz, sr]; };
 export const clientPay = (c, q) => Math.max(1, Math.round(c.pay * q / c.n * (q < c.n ? .85 : 1)));
 export function serve(c, q = c.n) {
-  if (c.st !== 'pede') return; if (q < 1 || !take(c.k, q)) { sfx('error'); return emit('toast', { t: `Falta ${qtd(c.k, c.n - inv[c.k])}`, kind: 'warn' }); } const all = q >= c.n, pay = clientPay(c, q), tip = all && c.t < c.max * .35 ? Math.ceil(c.pay * .15) : 0; eco.earn(pay + tip); emit('sold', { k: c.k, n: q, v: pay }); G.prog.add(6 + q); if (all) emit('client');
+  if (c.st !== 'pede') return; if (q < 1 || !take(c.k, q)) { sfx('error'); return emit('toast', { t: `Falta ${qtd(c.k, c.n - inv[c.k])}`, kind: 'warn' }); } const all = q >= c.n, pay = clientPay(c, q), tip = all && c.t < c.max * .35 ? Math.ceil(c.pay * .15) : 0; eco.earn(pay + tip); emit('sold', { k: c.k, n: q, v: pay }); G.prog.add(6 + q); if (all) { emit('client'); addRep(2); }
   FX.confetti(c.x, height(c.x, c.z) + 2, c.z); if (tip) emit('toast', { t: `Atendimento rápido: gorjeta de ${money(tip)}` }); if (all) { c.mood = 1; c.st = 'volta'; c.t2 = 0; } else { c.pay = Math.max(1, Math.round(c.pay * (c.n - q) / c.n)); c.n -= q; c.t = Math.max(0, c.t - c.max * .3); emit('toast', { t: `Levou ${q}. Ainda quer ${qtd(c.k, c.n)}.` }); }
 }
 export function clientAction(x, z) {
   let r = null; for (const c of clients) {
-    const bye = c.st === 'volta' && c.mood < 0; if (c.stall || c.st !== 'pede' && !bye) continue; const d = Math.hypot(c.x - x, c.z - z); if (d > 2.8 || (r && d > r.q)) continue; const ok = inv[c.k] >= c.n;
+    const bye = c.st === 'volta' && c.mood < 0; if (c.stall || c.st !== 'pede' && !bye) continue; const d = Math.hypot(c.x - x, c.z - z); if (d > 3.6 || (r && d > r.q)) continue; const ok = inv[c.k] >= c.n;
     r = { q: d, d: .12, label: bye ? 'Chamar o cliente de volta' : ok ? `Entregar ${qtd(c.k, c.n)}: ${money(c.pay)}` : inv[c.k] ? `Pede ${qtd(c.k, c.n)}: vender só uma parte` : `Falar com o cliente (pede ${qtd(c.k, c.n)})`, act: () => { if (bye) { c.mood = 0; c.st = 'vem'; c.b.visible = true; c.back = 1; sfx('bell', .5); } else if (ok) serve(c); else { G.cli = c; emit('open', 'cliente'); } } };
   } return r;
 }
 /** gente da vila: dá para puxar conversa */
-export function townAction(x, z) { let r = null; walkers.forEach((w, i) => { if (!w.p.obj.visible) return; const d = Math.hypot(w.x - x, w.z - z); if (d < 2.2 && (!r || d < r.q)) r = { q: d, d: 1.1, label: `Falar com ${['Bento', 'Rosana', 'Dona Filó'][i]}`, act: () => { w.g = null; w.w = 8; chatWith(['Bento', 'Rosana', 'Dona Filó'][i]); } }; }); return r; }
+export function townAction(x, z) { let r = null; walkers.forEach((w, i) => { if (!w.p.obj.visible) return; const d = Math.hypot(w.x - x, w.z - z); if (d < 2.4 && (!r || d < r.q)) r = { q: d, d: d - 1.6, label: `Falar com ${['Bento', 'Rosana', 'Dona Filó'][i]}`, act: () => { w.g = null; w.w = 8; chatWith(['Bento', 'Rosana', 'Dona Filó'][i]); } }; }); return r; }
 function walk(o, tx, tz, v, dt) { const dx = tx - o.x, dz = tz - o.z, l = Math.hypot(dx, dz); if (l < .25) return false; const a = Math.atan2(dx, dz); let go = a; if (o.z < 26) for (const q of [0, .6, -.6, 1.2, -1.2, 1.9, -1.9]) { const c = cell(o.x + Math.sin(a + q) * .9, o.z + Math.cos(a + q) * .9); if (c < 0 || !blocked[c]) { go = a + q; break; } } const s = Math.min(l, v * dt); o.x += Math.sin(go) * s; o.z += Math.cos(go) * s; o.ry += angDiff(o.ry, go) * Math.min(1, dt * 8); return true; }
 export function updateTraffic(dt) {
   const day = G.hour > 6 && G.hour < 19.5, L = LOTS[0]; if ((next -= dt) < 0) { next = (day ? 7 : 22) + Math.random() * 14; if (cars.length < (G.low ? 4 : 7)) car(pick(KINDS)[0], Math.random() < .5 ? 1 : -1); } for (const c of [...cars]) { drive(c, dt); if (Math.abs(c.x) > 112) drop(c); }
-  if (day && G.hour > 7 && G.hour < 18 && G.prog.mission > 1 && clients.length < (stand() ? 3 : 1) && (cWait -= dt) < 0) { cWait = (stand() ? 28 : 75) + Math.random() * (stand() ? 35 : 70); spawnClient(); }
+  if (day && G.hour > 7 && G.hour < 18 && G.prog.mission > 1 && clients.length < (stand() ? 3 : 1) && (cWait -= dt) < 0) { cWait = ((stand() ? 28 : 75) + Math.random() * (stand() ? 35 : 70)) * (G.repFlow?.() ?? 1); spawnClient(); }
   { const S = stand(); if (S) showStall(S); }
   for (const c of [...clients]) {
     let sp = 0; const o = c.p.obj; if (c.st === 'carro') continue; const far = Math.hypot(c.x - G.px, c.z - G.pz) > 85;
-    if (c.st === 'vem') { const g = path(c); if (walk(c, g[0], g[1], 2.5, dt)) sp = 2.5; else if (g.length > 2) { c.st = 'pede'; c.t = c.back ? c.max * .55 : 0; c.back = 0; c.b.visible = true; sfx('bell', clamp(1 - Math.hypot(c.x - G.px, c.z - G.pz) / 70, .15, .8)); if (!c.stall) emit('toast', { t: `Cliente na porteira: ${qtd(c.k, c.n)}` }); } }
-    else if (c.st === 'pede') { c.t += dt; if (c.stall && c.t > 4) { list.includes(c.stall) ? stallSale(c) : c.stall = null; continue; } const g = spots(c.i), near = Math.hypot(c.x - G.px, c.z - G.pz) < 6; c.ry += angDiff(c.ry, near ? Math.atan2(G.px - c.x, G.pz - c.z) : g[2]) * Math.min(1, dt * 4); if (c.t > c.max || G.hour > 19) { c.mood = -1; c.st = 'volta'; c.t2 = 0; } }
+    if (c.st === 'vem') { const g = path(c); if (walk(c, g[0], g[1], 2.5, dt)) sp = 2.5; else if (g.length > 2) { c.st = 'pede'; c.t = c.back ? c.max * .55 : 0; c.back = 0; c.b.visible = true; sfx('bell', clamp(1 - Math.hypot(c.x - G.px, c.z - G.pz) / 70, .15, .8)); if (!c.stall) emit('toast', { t: `Cliente no portão: ${qtd(c.k, c.n)}` }); } }
+    else if (c.st === 'pede') { c.t += dt; if (c.stall && c.t > 4) { list.includes(c.stall) ? stallSale(c) : c.stall = null; continue; } const g = spots(c.i), near = Math.hypot(c.x - G.px, c.z - G.pz) < 6; c.ry += angDiff(c.ry, near ? Math.atan2(G.px - c.x, G.pz - c.z) : g[2]) * Math.min(1, dt * 4); if (c.t > c.max || G.hour > 19) { if (!c.stall && c.t > c.max) addRep(-2, 'Um cliente cansou de esperar no portão.'); c.mood = -1; c.st = 'volta'; c.t2 = 0; } }
     else { c.t2 += dt; if (c.t2 > 1.1) { const g = c.z < 27 ? [L.gateX + clamp(c.x - L.gateX, -1.5, 1.5), 28] : [c.c.x, c.c.z - 1.4]; if (walk(c, g[0], g[1], 2.6, dt)) sp = 2.6; else if (g[1] > 28.5) { scene.remove(o); c.b.material.map.dispose(); clients.splice(clients.indexOf(c), 1); c.c.wait = false; c.c.stop = undefined; sfx('door', .4); continue; } if (c.t2 > 4) c.b.visible = false; } }
     o.visible = !far; o.position.set(c.x, height(c.x, c.z), c.z); o.rotation.y = c.ry; c.b.userData.paint(); { const q = G.near(o.position); c.b.scale.set(1.3 * q, .81 * q, 1); c.b.position.y = 2.05 + .4 * q; c.b.material.opacity = G.indoor ? 0 : 1; } c.p.pose(sp ? 'walk' : 'idle', dt, sp);
   }

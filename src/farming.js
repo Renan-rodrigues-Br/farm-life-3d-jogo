@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { G, N, cell, cellX, cellZ, emit, LOTS, ownedAt } from './core.js';
 import { parts, instanced } from './assets.js';
-import { height, paintCell } from './terrain.js';
+import { height, paintCell, setGraded } from './terrain.js';
 import { veg, setBare, inLotCell } from './vegetation.js';
 import { give } from './inventory.js';
 
@@ -27,7 +27,7 @@ const CAP = 2600;
 export function initFarming(scene) { for (const k of new Set(Object.values(CROPS).flatMap(c => c.models))) { ms[k] = parts(k).map(o => { const m = instanced(o.geo, o.mat, k.startsWith('milho') ? CAP : 1100); m.count = 0; m.visible = false; m.frustumCulled = false; m.receiveShadow = true; m.castShadow = /[23]$/.test(k); scene.add(m); return m; }); ms[k].cap = k.startsWith('milho') ? CAP : 1100; } }
 const okLand = c => { const l = ownedAt(cellX(c), cellZ(c)); return l && inLotCell(c); };
 export const soilState = c => !okLand(c) ? 'fora' : blocked[c] ? 'obra' : veg[c] ? 'mato' : crops.has(c) ? 'plantado' : soil[c] ? 'arado' : 'livre';
-export function till(c) { if (soilState(c) !== 'livre') return false; soil[c] = 1; setBare(c, true); paintCell(c, 0, 255); emit('till', c); return true; }
+export function till(c) { if (soilState(c) !== 'livre') return false; setGraded(c, 0); soil[c] = 1; setBare(c, true); paintCell(c, 0, 255); emit('till', c); return true; }
 export function plant(c, k = 'milho') { if (soilState(c) !== 'arado') return false; crops.set(c, { g: 0, k }); dirty = true; emit('plant', c); return true; }
 export function water(c, quiet) { if (!soil[c]) return false; const v = wet.get(c) || 0; if (v > 90) return false; wet.set(c, 150); paintCell(c, 1, 255); if (!quiet) emit('water', c); return true; }
 export const ripe = c => crops.get(c)?.g >= 1;
@@ -44,7 +44,7 @@ export function updateFarming(dt) {
     const d = tick; tick = 0; const rain = G.weather?.rain > .3;
     if (rain) for (let c = 0; c < soil.length; c++) if (soil[c] && !(wet.get(c) > 60)) water(c, true);
     for (const [c, w] of wet) { if (w - d <= 0) { wet.delete(c); paintCell(c, 1, 0); } else wet.set(c, w - d); }
-    for (const [c, o] of crops) if (o.g < 1) { const a = Math.floor(o.g * 3.999), f = o.g; o.g = Math.min(1, o.g + d / CROPS[o.k].time * (wet.has(c) ? 1 : .3)); if (Math.floor(o.g * 3.999) !== a || Math.floor(o.g * 24) !== Math.floor(f * 24)) dirty = true; if (f < 1 && o.g >= 1) emit('ripe'); }
+    for (const [c, o] of crops) if (o.g < 1) { const a = Math.floor(o.g * 3.999), f = o.g; o.g = Math.min(1, o.g + d / CROPS[o.k].time * (wet.has(c) ? 1 : .3) * G.growK()); if (Math.floor(o.g * 3.999) !== a || Math.floor(o.g * 24) !== Math.floor(f * 24)) dirty = true; if (f < 1 && o.g >= 1) emit('ripe'); }
   }
   if (dirty && (wait -= dt) <= 0) {
     dirty = false; wait = .15; const n = {};

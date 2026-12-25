@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { G, emit, on, CITY, clamp, money, angDiff } from './core.js';
 import { model } from './assets.js';
 import { height } from './terrain.js';
+import { chatWith } from './visitors.js';
+import { initTown } from './town.js';
 import { fixedBox } from './physics.js';
 import { inv, ITEMS, qtd } from './inventory.js';
 import { eco } from './economy.js';
@@ -41,8 +43,7 @@ export const inHand = t => crew.reduce((a, w) => a + (w.t === t ? kg(w.load) : 0
 let scene, crew = []; const SLOT8 = []; for (let y = 0; y < 2; y++) for (let r = 0; r < 3; r++) for (const x of [-.25, .25]) SLOT8.push([x, .39 + y * .28, .09 + r * .45]);
 export function initCity(s) {
   scene = s; const put = (k, x, z, ry = 0) => { const o = model(k); o.position.set(x, .2, z); o.rotation.y = ry; scene.add(o); }; put('mercado_cidade', CITY.x, CITY.z); fixedBox(CITY.x, 2.5, CITY.z + .7, 12.3, 3.5, 4.7); SOLID.push([CITY.x - 12.3, CITY.z - 4, CITY.x + 12.3, CITY.z + 5.6]);
-  for (const [k, x, z, r, w, d] of [['predio_a', 90, -5, 0, 4.5, 3.5], ['predio_b', 99.5, -6, 0, 3.8, 3.5], ['predio_c', 109, -5, 0, 5, 3.5], ['predio_c', 105, 47, Math.PI, 5, 3.5]]) { put(k, x, z, r); fixedBox(x, 4, z, w, 5, d); }
-  put('bomba', pumpXZ[0], pumpXZ[1], Math.PI / 2); fixedBox(pumpXZ[0], 1, pumpXZ[1], .5, 1.2, .7); put('barris', 112.5, 16.5, .4); put('fardo', 111.8, 30, .3);
+  put('bomba', pumpXZ[0], pumpXZ[1], Math.PI / 2); fixedBox(pumpXZ[0], 1, pumpXZ[1], .5, 1.2, .7); put('barris', 114.5, 16.5, .4); put('fardo', 114, 30, .3); initTown(s);
   const b = document.createElement('canvas'); b.width = 1024; b.height = 140; const x = b.getContext('2d'); x.fillStyle = '#17392c'; x.fillRect(0, 0, 1024, 140); x.fillStyle = '#fff6dc'; x.font = '800 92px "Baloo 2", sans-serif'; x.textAlign = 'center'; x.fillText('MERCADO DA CIDADE', 512, 102); const t = new THREE.CanvasTexture(b); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; const m = new THREE.Mesh(new THREE.BoxGeometry(9.4, 1.28, .14), new THREE.MeshStandardMaterial({ map: t })); m.position.set(CITY.x, 6.7, CITY.z + 4.15); scene.add(m);
   // vagas pintadas no pátio
   const ln = new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: .85, depthWrite: false }), bar = (cx, cz, w, d) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), ln); o.position.set(cx, .245, cz); o.renderOrder = 1; scene.add(o); }; for (const [cx, cz] of CITY.dock) { bar(cx - 1.95, cz, .14, 9.4); bar(cx + 1.95, cz, .14, 9.4); bar(cx, cz - 4.7, 4, .14); bar(cx, cz + 4.7, 4, .14); }
@@ -68,3 +69,7 @@ on('drive', d => { if (d) for (const t of trucks) if (t.driving && t.un?.on) t.u
 export const saveCity = () => ({ ...city }); export const loadCity = o => { if (o) Object.assign(city, o); };
 /** carga que está no carrinho dos funcionários do mercado conta como ainda no caminhão ao salvar */
 export const truckLoad = t => { const l = { ...t.load }; for (const w of crew) if (w.t === t) for (const k in w.load) l[k] = (l[k] || 0) + w.load[k]; return l; };
+
+/** os carregadores e o conferente do mercado também conversam */
+const NM = ['Jorge', 'Sandra', 'Valdir'], CH = [['Aqui a gente descarrega qualquer caminhão em minutos.', [['Equipe boa!', 'Pare numa das vagas amarelas que a gente já começa.'], ['Já vi trabalhando.', 'Volte com o caminhão cheio, então!']]], ['Os contratos ficam no quadro do mercado, já olhou?', [['Vou olhar agora.', 'Contrato paga melhor que a venda do dia.'], ['Ainda não tenho caminhão.', 'Dá para comprar um a partir da fase 3.']]]];
+export function crewTalk(x, z) { for (const w of crew) { if (!w.p.obj.visible || w.st !== 'casa' || Math.hypot(w.x - x, w.z - z) > 2.2) continue; return { d: Math.hypot(w.x - x, w.z - z) - 1.4, label: `Conversar com ${NM[w.i]}`, act: () => chatWith(NM[w.i], ...CH[Math.random() * CH.length | 0]) }; } return null; }
