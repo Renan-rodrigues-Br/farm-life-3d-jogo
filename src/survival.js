@@ -17,15 +17,21 @@ export const canCook = k => Object.entries(RECIPES[k]).every(([i, n]) => foodQty
 export function cook(k) { if (G.cooking || G.eating || !canCook(k)) return sfx('error'); for (const [i, n] of Object.entries(RECIPES[k])) takeFood(i, n); G.cooking = { k, t: 0, dur: 3.2, b: G.inside }; emit('cookstart'); }
 let warn = {};
 const say = (k, t) => { if (!warn[k]) { warn[k] = 1; sfx('error'); emit('toast', { t, kind: 'warn' }); } };
+let still = 0;
+/** parado sem mexer em nada por mais de um minuto e meio: a fome espera, para ninguém morrer com o jogo largado */
+const away = dt => { still = input.x || input.z || input.use || input.act || input.lookAge < 1 || G.holding ? 0 : still + dt; return still > 90; };
 export function updateVitals(dt) {
+  if (away(dt)) { G.away = true; return; } G.away = false;
   const V = G.vehicle.driving, act = (V ? .85 : 1) * (G.player.speed > 5.4 ? 1.5 : 1) * (G.player.swing > 0 ? 1.35 : 1);
   vit.food = Math.max(0, vit.food - dt / 7.6 * act); vit.rest = Math.max(0, vit.rest - dt / 8.2 * act);
-  if (vit.food <= 0) vit.hp -= dt * .4; if (vit.rest <= 0) vit.hp -= dt * .4; if (vit.food > 35 && vit.rest > 25) vit.hp += dt * .35; vit.hp = clamp(vit.hp, 0, 100);
-  if (vit.food < 25) say('f1', 'Você está com fome. Coma algo ou cozinhe em casa.'); else if (vit.food > 40) warn.f1 = 0; if (vit.food <= 0) say('f0', 'Sem comer, sua vida está diminuindo!'); else if (vit.food > 5) warn.f0 = 0;
-  if (vit.rest < 25) say('r1', 'Você está com sono. Durma na cama de casa.'); else if (vit.rest > 40) warn.r1 = 0; if (vit.rest <= 0) say('r0', 'Sem dormir, sua vida está diminuindo!'); else if (vit.rest > 5) warn.r0 = 0;
+  if (vit.food <= 0 && !G.eating) vit.hp -= dt * .3; else if (vit.food > 25) vit.hp += dt * .35; vit.hp = clamp(vit.hp, 0, 100);
+  if (vit.food < 25) say('f1', 'Você está com fome. Coma algo ou cozinhe em casa.'); else if (vit.food > 40) warn.f1 = 0; if (vit.food <= 0) say('f0', 'Você está sem comer. Se a vida acabar, você perde a fazenda.'); else if (vit.food > 5) warn.f0 = 0;
+  if (vit.rest < 25) say('r1', 'Você está com sono. Durma na cama de casa.'); else if (vit.rest > 40) warn.r1 = 0; if (vit.rest <= 0) say('r0', 'Você está exausto e anda devagar. Durma na cama de casa.'); else if (vit.rest > 5) warn.r0 = 0;
   G.slow = vit.hp < 25 || vit.food <= 0 || vit.rest <= 0 ? .7 : 1;
   const c = G.cooking; if (c) { c.t += dt; if (Math.random() < dt * 9) { const [x, z] = at(c.b, 3.1, -3.1); FX.smoke(x, c.b.y + 1.7, z, .2); } if ((c.s = (c.s || 0) - dt) < 0) { c.s = .5; sfx('sizzle'); } if (c.t >= c.dur || !c.b) { G.cooking = null; if (!give(c.k, 1, [G.px, G.pz])) inv[c.k]++; sfx('stage'); emit('cooked', c.k); emit('toast', { t: `${ITEMS[c.k].name} no ponto!` }); } }
-  if (vit.hp <= 0 && G.mode === 'play') { G.stopEating(); G.faint(); }
+  // só a fome mata: avisos em 60, 25 e 10 de vida antes do fim
+  if (vit.food <= 0) { let hit = 0; for (const n of [60, 25, 10]) if (vit.hp <= n && !warn['h' + n]) hit = warn['h' + n] = 1; if (hit && vit.hp > 0) { sfx('error'); emit('open', 'perigo'); } } else if (vit.food > 10) warn.h60 = warn.h25 = warn.h10 = 0;
+  if (vit.hp <= 0 && G.mode === 'play' && !G.eating) G.die();
 }
 export const at = (b, x, z) => { const c = Math.cos(b.ry), s = Math.sin(b.ry); return [b.x + x * c + z * s, b.z - x * s + z * c]; };
 export const homeSpot = () => { const b = bestHome(); if (!b) return null; const [x, z] = at(b, -1.5, -1.6); return { b, x, z, y: b.y + .47 }; };

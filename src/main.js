@@ -16,6 +16,7 @@ import { cam, updateCamera, enterBuildCam, groundAt, setYaw, focus, camYaw } fro
 import { input, initInput, pollInput, endFrame } from './input.js';
 import { initMarkers, updateMarkers } from './markers.js';
 import { inv, fri, take, ITEMS, waterCap } from './inventory.js';
+import { updateMarks } from './sitemarks.js';
 import { initZones, updateZones, loadZones, moveZone, pickZone, Z } from './zones.js';
 import { initCrew, loadFleet, recall, lentTo } from './crew.js';
 import { updateWheel, initWheel } from './wheel.js';
@@ -89,7 +90,8 @@ G.sleep = nap => fade(() => {
   const h = G.hour > 12 ? 24 - G.hour + 6 : 6 - G.hour; if (G.hour > 12) { G.day++; emit('midnight'); } G.hour = 6; pass(h / 24 * 450, true); vit.rest = 100; vit.food = Math.max(8, vit.food - 18); vit.hp = Math.min(100, vit.hp + 30); G.weather.next = 60 + Math.random() * 120; if (Math.random() < .7) setWeather('sol'); emit('toast', { t: `Bom dia! Dia ${G.day}` });
 });
 G.wed = f => { sfx('fanfare'); fade(f); };
-G.faint = () => { if (G.mount) dismount(); sfx('thud'); fade(() => { if (V.driving) exit(); if (G.hour > 6) { G.day++; emit('midnight'); } G.hour = 7; const h = homeSpot(), c = Math.min(200, Math.round(eco.money * .1)); if (h) warp(h.x, h.z, h.y); else warp(0, 23); vit.hp = 50; vit.food = 45; vit.rest = 80; eco.money -= c; emit('toast', { t: `Você desmaiou e um vizinho te levou para casa.${c ? ` O remédio custou ${money(c)}.` : ''}`, kind: 'warn' }); }); };
+/** morrer de fome apaga a fazenda: o salvamento some na hora e só resta começar de novo */
+G.die = () => { if (G.dead) return; G.dead = { day: G.day, money: Math.floor(eco.money), earned: Math.floor(eco.earned) }; if (V.driving) exit(); if (G.mount) dismount(); sfx('thud'); wipe(); UI.openPanel('morte'); };
 on('hired', b => { if (b) emit('toast', { t: 'Trabalhador contratado: ele termina a obra sozinho' }); });
 
 let lastT = 0, fpsT = 0, fpsN = 0, menuA = 0;
@@ -105,12 +107,12 @@ export function tick(dt) {
   if (G.mode === 'build') { if (input.tap) { const g = groundAt(input.tap[0], input.tap[1]); if (g) { if (build.ghost) { moveGhost(...g); if (input.tap[3] !== 'touch' && input.tap[2] === 0) confirmGhost(); } else if (Z.sel) moveZone(...g); else { pick(...g); if (!build.sel) pickZone(...g); } } } else if (build.ghost && input.hover && !input.touch) { const g = groundAt(...input.hover); if (g) moveGhost(...g); } }
   if (G.mode === 'menu') { menuA += dt * .045; const a = .75 + Math.sin(menuA) * .35; cam.position.set(-6 + Math.sin(a) * 19, 6.4, 8 + Math.cos(a) * 19); cam.lookAt(-7, 2.6, 2); } else updateCamera(dt);
   G.fx = G.mode === 'build' ? focus.x : G.mode === 'menu' ? -5 : G.px; G.fz = G.mode === 'build' ? focus.z : G.mode === 'menu' ? 4 : G.pz;
-  updateMarkers(dt); updateZones(); updateSky(dt, cam.position, live); updateGrass(dt, G.mode === 'play' || G.mode === 'panel' ? G.px : G.fx, G.mode === 'play' || G.mode === 'panel' ? G.pz : G.fz); updateVegetation(dt, { x: G.fx, z: G.fz }); updateTerrain(dt); updateEffects(dt, cam.position, W.rain); if (rotor) rotor.rotation.z -= dt * (1 + W.rain * 4);
+  updateMarkers(dt); updateMarks(); updateZones(); updateSky(dt, cam.position, live); updateGrass(dt, G.mode === 'play' || G.mode === 'panel' ? G.px : G.fx, G.mode === 'play' || G.mode === 'panel' ? G.pz : G.fz); updateVegetation(dt, { x: G.fx, z: G.fz }); updateTerrain(dt); updateEffects(dt, cam.position, W.rain); if (rotor) rotor.rotation.z -= dt * (1 + W.rain * 4);
   if (G.mode !== 'menu') UI.updateUI(dt); const ry = riverZ(G.px); updateAudio(dt, { motor: live && V.driving ? 'tractor' : live && G.mode === 'play' ? G.motor : null, on: true, rpm: V.rpm, rain: W.rain, storm: W.rain, river: Math.abs(G.pz - ry), night: G.hour > 19 || G.hour < 5.5 }); endFrame();
 }
 function begin(sv) {
   LOTS.forEach((l, i) => { l.owned = sv ? sv.lots[i] : i === 0; }); for (const l of LOTS) if (l.owned && l.id) emit('lot', l);
-  if (sv) { loadTerrain(sv.H, sv.lots.length); startVegetation(sv.veg, sv.lots.length); eco.money = sv.money; eco.earned = sv.earned; eco.k = sv.k; eco.orders = sv.orders; delete sv.prog.add; Object.assign(prog, sv.prog); Object.assign(inv, sv.inv); if (sv.fri) Object.assign(fri, sv.fri); if (sv.fri && !sv.desp) for (const k of ['carne', 'frango', 'linguica', 'arroz', 'feijao']) inv[k] = 0; G.share = sv.share || 0; if (sv.kept) G.kept = sv.kept; G.water = sv.water; Object.assign(G.gear, sv.gear); Object.assign(G.friends, sv.friends); G.hour = sv.hour; G.day = sv.day; Object.assign(player.owned, sv.owned); player.slot = sv.slot; G.hands = sv.slot < 0; for (const b of sv.build) { const o = addBuilding(b.type, b.x, b.z, b.ry, b.stage, b); if (b.type === 'galinheiro' && o.done) loadBirds(o); if (def(o).pen && o.done) loadPen(o); } loadFarming(sv.farm); loadVehicle(sv.veh); setWeather(sv.weather); warp(sv.px, sv.pz, sv.py); loadVit(sv.vit); if (!sv.vit) inv.pao += 3; loadStaff(sv.staff); loadFleet(sv.fleet); loadZones(sv.zones); loadPets(sv.pets); loadFam(sv.fam); G.seed = sv.seed || 'milho'; G.reTool(); }
+  if (sv) { loadTerrain(sv.H, sv.lots.length); startVegetation(sv.veg, sv.lots.length); eco.money = sv.money; eco.earned = sv.earned; eco.k = sv.k; eco.orders = sv.orders; delete sv.prog.add; Object.assign(prog, sv.prog); Object.assign(inv, sv.inv); if (sv.fri) Object.assign(fri, sv.fri); if (sv.fri && !sv.desp) for (const k of ['carne', 'frango', 'linguica', 'arroz', 'feijao']) inv[k] = 0; G.share = sv.share || 0; if (sv.kept) G.kept = sv.kept; G.water = sv.water; Object.assign(G.gear, sv.gear); Object.assign(G.wear, sv.wear); Object.assign(G.friends, sv.friends); G.hour = sv.hour; G.day = sv.day; Object.assign(player.owned, sv.owned); player.slot = sv.slot; G.hands = sv.slot < 0; for (const b of sv.build) { const o = addBuilding(b.type, b.x, b.z, b.ry, b.stage, b); if (b.type === 'galinheiro' && o.done) loadBirds(o); if (def(o).pen && o.done) loadPen(o); } loadFarming(sv.farm); loadVehicle(sv.veh); setWeather(sv.weather); warp(sv.px, sv.pz, sv.py); loadVit(sv.vit); if (!sv.vit) inv.pao += 3; loadStaff(sv.staff); loadFleet(sv.fleet); loadZones(sv.zones); loadPets(sv.pets); loadFam(sv.fam); G.seed = sv.seed || 'milho'; G.reTool(); }
   else { startVegetation(null); inv.pao = 3; addBuilding('casa_velha', -9, 2, 0, 5); addBuilding('poco', 1, 3, .4, 5); addBuilding('carroca', -3.2, 10.6, .5, 1); newDay(); }
 }
 async function boot() {

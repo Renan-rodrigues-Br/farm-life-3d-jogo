@@ -1,0 +1,37 @@
+// Oficina: ferramentas e máquinas compradas que a equipe usa. Você escolhe o que cada um pode usar;
+// o uso gasta a peça (vários dias de serviço) e, quando quebra, só volta depois do conserto pago.
+import { G, emit, money } from './core.js';
+import { IMPLEMENTS, TOOLS } from './landcleaning.js';
+import { V } from './vehicle.js';
+import { fleet, TEAM, dropRig, busyWith } from './crew.js';
+import { staff, tell } from './staff.js';
+import { askFix } from './supply.js';
+import { eco } from './economy.js';
+import { sfx } from './audio.js';
+G.wear = {}; export const KIT = 160;
+/* vida em segundos de uso de verdade; um dia de serviço gasta uns 400 */
+const LIFE = { kit: 2200, rocadeira: 2600, motosserra: 2600, trator: 6000, equipe: 6000, triturador: 3600, arado: 3800, semeadeira: 3800, pulverizador: 3800, colheitadeira: 4200 };
+export const GEARS = {
+  kit: { name: 'Kit manual da equipe', thumb: 'kit', use: 'Arar, cortar mato, árvores e pedras à mão', price: () => KIT, own: () => !!G.gear.kit },
+  rocadeira: { name: 'Roçadeira', thumb: 'rocadeira', use: 'Corta mato bem mais rápido', price: () => TOOLS.rocadeira.price, own: () => !!G.player?.owned.rocadeira },
+  motosserra: { name: 'Motosserra', thumb: 'motosserra', use: 'Derruba árvores em segundos', price: () => TOOLS.motosserra.price, own: () => !!G.player?.owned.motosserra },
+  trator: { name: 'Seu trator', thumb: 'trator', use: 'Quando está livre', price: () => V.mk2 ? 7500 : V.price, own: () => V.owned },
+  equipe: { name: 'Tratores da equipe', thumb: 'trator_eq', use: 'Um por motorista', price: () => TEAM.price, own: () => fleet.length > 0 },
+  ...Object.fromEntries(['triturador', 'arado', 'semeadeira', 'pulverizador', 'colheitadeira'].map(k => [k, { name: IMPLEMENTS[k].name, thumb: k, use: { triturador: 'Limpa mato com o trator', arado: 'Ara com o trator', semeadeira: 'Planta com o trator', pulverizador: 'Rega com o trator', colheitadeira: 'Colhe com o trator' }[k], price: () => IMPLEMENTS[k].price || 420, own: () => !!V.impl[k] }])) };
+/* os tratores da equipe gastam um a um; os outros são peça única */
+export const worn = (k, m) => m ? m.wear || 0 : G.wear[k] || 0; export const broken = (k, m) => worn(k, m) >= 1;
+export const fixCost = (k, m) => Math.max(10, Math.ceil(GEARS[k].price() * worn(k, m) * (broken(k, m) ? .42 : .32) / 5) * 5);
+/** permissões de ferramenta da pessoa; nada vem liberado, você escolhe */
+export const toolsOf = w => w.tools ||= {}; export function setTool(w, k, on) { toolsOf(w)[k] = on; dropRig(w); if (w._job && !w.bag && !w.cash) w._job = null; w._wait = 0; emit('save'); }
+export const canUse = (w, k) => !!toolsOf(w)[k] && GEARS[k].own() && (k === 'equipe' || !broken(k));
+const label = (k, m) => m ? 'O trator da equipe' : { kit: 'O kit manual', trator: 'O seu trator', triturador: 'O triturador', arado: 'O arado', pulverizador: 'O pulverizador' }[k] || 'A ' + GEARS[k].name.toLowerCase();
+/** gasta a peça pelo tempo de uso; avisa perto do fim e quando quebra */
+export function use(w, k, dt, m) {
+  const a = worn(k, m), b = Math.min(1, a + dt / LIFE[k]); if (m) m.wear = b; else G.wear[k] = b; if (a < .8 && b >= .8) emit('toast', { t: `${label(k, m)} está gastando: ${Math.round((1 - b) * 100)}% de vida. Conserte na Oficina.`, kind: 'warn' });
+  if (a < 1 && b >= 1) { sfx('thud'); tell(w, `parou: ${label(k, m).toLowerCase()} quebrou`); emit('save'); return true; } return false;
+}
+export function fix(k, m) { const c = fixCost(k, m); if (!eco.spend(c)) return false; if (m) m.wear = 0; else G.wear[k] = 0; sfx('hammer'); emit('toast', { t: `${label(k, m)} está como novo${/^A /.test(label(k, m)) ? 'a' : ''}. Conserto: ${money(c)}` }); emit('inv'); emit('tool'); emit('save'); return true; }
+/** o funcionário pergunta se pode mandar consertar */
+export function wantFix(w, k, m) { askFix(w, (m ? 'eq' : k), `${label(k, m)} quebrou. Quer que eu mande consertar para continuar o serviço?`, fixCost(k, m), () => { if (broken(k, m)) { fix(k, m); w._wait = 0; } }, () => !broken(k, m)); }
+export const shed = () => { const L = []; for (const k in GEARS) if (GEARS[k].own()) { if (k === 'equipe') fleet.forEach((m, i) => L.push([k, m, `Trator da equipe ${i + 1}`])); else L.push([k, null, GEARS[k].name]); } return L; };
+export { busyWith };

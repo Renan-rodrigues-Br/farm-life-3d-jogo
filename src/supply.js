@@ -25,6 +25,8 @@ export function buyExpress(k, n) { if (room(k) < n) return emit('full', k); if (
 /* ---- pedidos dos funcionários: um cartão pequeno com sim ou não ---- */
 export let ask = null; const quiet = {}; let left = 0;
 function put(o) { if (ask || (quiet[o.key] || 0) > G.time || G.mode !== 'play' || G.eating) return; ask = o; left = o.left || 40; sfx('bell', .5); emit('ask', o); }
+/** conserto pedido por um funcionário */
+export function askFix(w, key, text, cost, yes, off) { put({ key: 'fix' + key, left: 150, who: w.name, text, cost, yes, off }); }
 /** o vendedor chegou ao mercado e pergunta quanto vender */
 export function askSale(w, all, sum, F) { put({ key: 'sale' + w.id, who: w.name, left: 1e9, text: `Cheguei ao mercado, como você mandou. Quer vender tudo (${all} itens) ou escolher quanto?`, btns: [[`Tudo: ${money(sum)}`, F.all], ['Escolher quanto', F.pick], ['Não vender', F.no]], off: () => !F.here() }); }
 export function choose(i) { const o = ask; if (!o) return; ask = null; emit('ask', null); o.btns[i][1](); }

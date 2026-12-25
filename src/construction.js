@@ -93,7 +93,7 @@ export function confirmGhost() {
   if (!ghost) return; checkGhost(); if (build.err) { sfx('error'); emit('toast', { t: build.err, kind: 'warn' }); return; }
   const { type, x, z, ry, moving } = ghost; scene.remove(ghost.o); ghost = build.ghost = null; sfx('place');
   if (moving) { const s = { ...moving }; removeBuilding(moving); const b = addBuilding(type, x, z, ry, s.stage, { id: s.id, prog: s.prog, paid: s.paid, hired: s.hired, data: s.data }); emit('moved', b); }
-  else { addBuilding(type, x, z, ry, 0); emit('placed', type); emit('toast', { t: BUILDINGS[type].orchard ? 'Vá até o lugar marcado para plantar a muda.' : `Obra de ${BUILDINGS[type].name.toLowerCase()} marcada. Leve os materiais até lá.` }); if (type === 'cerca') startGhost(type, x + 3 * Math.cos(ry), z - 3 * Math.sin(ry)), ghost && (ghost.ry = ry, checkGhost()); }
+  else { addBuilding(type, x, z, ry, 0); emit('placed', type); emit('toast', { t: BUILDINGS[type].orchard ? 'Siga a placa amarela até o X para plantar a muda.' : `Obra de ${BUILDINGS[type].name.toLowerCase()} marcada. Siga a placa amarela e leve os materiais até o X.` }); if (type === 'cerca') startGhost(type, x + 3 * Math.cos(ry), z - 3 * Math.sin(ry)), ghost && (ghost.ry = ry, checkGhost()); }
   emit('buildui'); emit('save');
 }
 export function pick(x, z) { let r = null; for (const b of list) { const dx = x - b.x, dz = z - b.z, D = def(b), u = dx * Math.cos(b.ry) - dz * Math.sin(b.ry), v = dx * Math.sin(b.ry) + dz * Math.cos(b.ry); if (Math.abs(u) < D.w / 2 + .3 && Math.abs(v) < D.d / 2 + .6) r = b; } build.sel = r; emit('buildui'); return r; }

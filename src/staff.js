@@ -5,6 +5,7 @@ import { height } from './terrain.js';
 import { inv, take, give, ITEMS, total, capacity } from './inventory.js';
 import { fleet, TEAM, dropRig, seekRig, rigStep, showRigs } from './crew.js';
 import { zones, zoneOf, allowed, cropAt } from './zones.js';
+import { GEARS, canUse, toolsOf, broken, wantFix, use } from './toolshed.js';
 import { chatWith } from './visitors.js';
 import { room as space } from './inventory.js';
 import { soil, crops, soilState, ripe, harvest, plant, water, dry, blocked, CROPS } from './farming.js';
@@ -24,14 +25,13 @@ export const ROLES = {
 };
 /* tudo o que você faz, o funcionário também pode fazer: cada tarefa é uma permissão por pessoa */
 export const TASKS = {
-  regar: ['Regar a plantação', 'Molha o que está seco, sem gastar o seu regador'], colher: ['Colher', 'Roça madura e frutas do pomar'], plantar: ['Plantar', 'Usa as sementes do saco na terra arada livre'], arar: ['Arar', 'Aumenta a roça aos poucos, até o limite combinado'],
-  animais: ['Cuidar dos animais', 'Ração, água, ovos, leite e lã'], mato: ['Cortar mato', 'Limpa seus terrenos e guarda a palha'], lenha: ['Cortar árvores', 'Derruba árvores e tocos dos seus terrenos'], pedra: ['Quebrar pedras', 'Junta pedra para as obras'],
-  maquinas: ['Usar trator e máquinas', 'Dirige os tratores nas tarefas permitidas e usa motosserra e roçadeira, se você tiver'],
+  regar: ['Regar a plantação', 'Com o balde dele, sem gastar o seu regador'], colher: ['Colher', 'Roça madura e frutas do pomar'], plantar: ['Plantar', 'Usa as sementes do saco na terra arada livre'], arar: ['Arar', 'Precisa do kit manual ou de trator com arado'],
+  animais: ['Cuidar dos animais', 'Ração, água, ovos, leite e lã'], mato: ['Cortar mato', 'Precisa do kit, da roçadeira ou do triturador'], lenha: ['Cortar árvores', 'Precisa do kit manual ou da motosserra'], pedra: ['Quebrar pedras', 'Precisa do kit manual'],
   obra: ['Trabalhar nas obras', 'Entrega o material e constrói'], vender: ['Vender no mercado', 'Leva os produtos marcados e traz o dinheiro'] };
 const BASE = { plantador: ['regar', 'colher', 'plantar'], tratador: ['animais'], vendedor: ['vender'], faztudo: ['regar', 'colher', 'plantar', 'animais', 'mato', 'obra'] }, EXTRA = 8;
 /** permissões da pessoa; sem escolha, vale o padrão da função */
 export const canDo = w => w.can ||= Object.fromEntries(Object.keys(TASKS).map(k => [k, BASE[w.role].includes(k)]));
-export const wage = w => ROLES[w.role].wage + EXTRA * Math.max(0, Object.values(canDo(w)).filter(Boolean).length - BASE[w.role].length);
+export const wage = w => ROLES[w.role].wage + EXTRA * Math.max(0, Object.keys(TASKS).filter(k => canDo(w)[k]).length - BASE[w.role].length);
 export function setTask(w, k, on) { canDo(w)[k] = on; dropRig(w); if (w._job && !w.bag && !w.cash) w._job = null; w._wait = 0; emit('save'); }
 export const SLOTS = [1, 2, 3, 4, 6], slots = () => SLOTS[G.prog.level - 1] + [0, 0, 1, 3][G.homeTier()] + LOTS.filter(l => l.id && l.owned).length; 
 // quem pode ser contratado, cada um com a sua aparência
@@ -83,7 +83,7 @@ export function did(w, k, n = 1, x = '') { const o = w._log; if (o && (o.k !== k
 const T = { colher: 'Colhendo', plantar: 'Plantando', regar: 'Regando', fruta: 'Colhendo frutas' };
 function plantador(w, dt) {
   if (!w._job) { if ((w._wait = (w._wait || 0) - dt) > 0) return idle(w, dt); w._job = findJob(w); w._t = 0; if (!w._job) { w._wait = 2.5; let none = null; if (canDo(w).plantar) for (let c = 0; c < soil.length; c++) if (soil[c] && !crops.has(c) && allowed(w, c) && !inv[CROPS[cropAt(w, c)].item]) { none = cropAt(w, c); break; } if (none) askSeeds({ name: w.name, x: w.x, z: w.z, crop: none }); w.st = none && canDo(w).plantar ? 'Sem sementes' : soil.some(Boolean) || list.some(b => def(b).orchard) ? 'Esperando crescer' : 'Falta terra arada'; return; } }
-  const j = w._job; w.st = T[j.k]; if (!walk(w, j.x, j.z, dt, 2.9, .9)) return; if (!act(w, dt, .85, { colher: 'swing', plantar: 'sow', regar: 'pour', fruta: 'sow' }[j.k])) return;
+  const j = w._job; w.st = T[j.k]; if (!walk(w, j.x, j.z, dt, 2.9, .9)) return; if (!act(w, dt, .85, { colher: 'sow', plantar: 'sow', regar: 'pour', fruta: 'sow' }[j.k])) return;
   let n = 0, sown = w.crop; if (j.k === 'fruta') n = pickFruit(j.b); else cellsIn(j.x, j.z, 1.3, c => { if (!lotOK(c) || !allowed(w, c)) return; if (j.k === 'colher') n += harvest(c) ? 1 : 0; else if (j.k === 'regar') n += water(c, true) ? 1 : 0; else if (soilState(c) === 'arado' && take(CROPS[cropAt(w, c)].item, 1)) { sown = cropAt(w, c); plant(c, sown); n++; } }); if (n) did(w, j.k, n, j.k === 'plantar' ? CROPS[sown].name.toLowerCase() : ''); w._job = null;
 }
 function tratador(w, dt) {
@@ -112,19 +112,22 @@ function idle(w) { w._pose = 'idle'; }
 /* ---- serviços gerais: arar, mato, lenha, pedra e obras ---- */
 const mine = (x, z) => LOTS.some(l => l.owned && x > l.x0 && x < l.x1 && z > l.z0 && z < l.z1), canPay = b => { const q = def(b).stages[b.stage]; return inv.madeira >= q.madeira && inv.pedra >= q.pedra && eco.money >= q.rs; };
 function findExtra(w) {
-  const C = canDo(w); if (C.obra) for (const b of list) if (!b.done && !b.hired && !def(b).orchard && (b.paid || canPay(b))) { const D = def(b), c = Math.cos(b.ry), q = Math.sin(b.ry), f = D.d / 2 + .8; return { k: 'obra', b, x: b.x + f * q, z: b.z + f * c }; }
+  const C0 = canDo(w), C = { ...C0 }; for (const k of ['arar', 'mato', 'lenha', 'pedra']) if (C[k] && !gearFor(w, k)) { C[k] = false; const t = PICK[k].find(t => toolsOf(w)[t] && broken(t)); if (t) wantFix(w, t); w._lack = t ? 'Ferramenta quebrada: conserte na Oficina' : 'Sem ferramenta: libere uma em Tarefas'; } if (C.obra) for (const b of list) if (!b.done && !b.hired && !def(b).orchard && (b.paid || canPay(b))) { const D = def(b), c = Math.cos(b.ry), q = Math.sin(b.ry), f = D.d / 2 + .8; return { k: 'obra', b, x: b.x + f * q, z: b.z + f * c }; }
   let r = null, m = 1e9; const near = (k, x, z, o) => { const d = Math.hypot(x - w.x, z - w.z); if (d < m && !staff.some(p => p !== w && p._job && Math.hypot(p._job.x - x, p._job.z - z) < 1.6)) { m = d; r = { k, x, z, ...o }; } };
-  if (C.arar && zones.length) { for (const o of zones) for (let z = o.z0; z < o.z1; z++) for (let x = o.x0; x < o.x1; x++) { const q = cell(x + .5, z + .5); if (!allowed(w, q)) continue; const st = soilState(q); if (st === 'livre') near('arar', x + .5, z + .5); else if (st === 'mato') near('mato', x + .5, z + .5); } if (r) return r; }
+  if (C.arar && zones.length) { for (const o of zones) for (let z = o.z0; z < o.z1; z++) for (let x = o.x0; x < o.x1; x++) { const q = cell(x + .5, z + .5); if (!allowed(w, q)) continue; const st = soilState(q); if (st === 'livre') near('arar', x + .5, z + .5); else if (st === 'mato' && gearFor(w, 'mato')) near('mato', x + .5, z + .5); } if (r) return r; }
   if (C.arar && !zones.length) { let n = 0; for (let c = 0; c < soil.length; c++) if (soil[c]) n++; if (n && n < conf.campo) for (let c = 0; c < soil.length; c++) if (soil[c]) for (const q of [c - 1, c + 1, c - N, c + N]) if (soilState(q) === 'livre') near('arar', cellX(q), cellZ(q)); if (r) return r; }
   if (C.lenha || C.pedra) for (const it of items) { if (!it.alive || it.fall || it.lot < 0 || !mine(it.x, it.z)) continue; const k = it.type === 'rock' ? 'pedra' : it.type === 'bush' ? null : 'lenha'; if (!k || !C[k] || space(k === 'pedra' ? 'pedra' : 'madeira') < 14) continue; near(k, it.x + .9, it.z + .5, { it }); } if (r) return r;
   if (C.mato && space('palha') > 2) for (let c = 0; c < veg.length; c++) if (veg[c]) { const x = cellX(c), z = cellZ(c); if (Math.abs(x - w.x) + Math.abs(z - w.z) < m * 1.5 && mine(x, z)) near('mato', x, z); } return r;
 }
 const XT = { arar: ['Arando', 'chop', .7], mato: ['Cortando mato', 'swing', .6], lenha: ['Cortando lenha', 'chop', .8], pedra: ['Quebrando pedra', 'chop', .85], obra: ['Trabalhando na obra', 'hammer', 0] };
-const motor = (w, k) => canDo(w).maquinas ? k === 'lenha' && G.player.owned.motosserra ? 'motosserra' : k === 'mato' && G.player.owned.rocadeira ? 'rocadeira' : null : null;
+/** ferramenta comprada para o serviço à mão: a melhor liberada e inteira; as suas, da barra inicial, ele nunca pega */
+const PICK = { lenha: ['motosserra', 'kit'], mato: ['rocadeira', 'kit'], pedra: ['kit'], arar: ['kit'] };
+const gearFor = (w, k) => PICK[k]?.find(t => canUse(w, t)) || null, motor = (w, k) => { const t = gearFor(w, k); return t === 'kit' ? null : t; };
 function extra(w, dt) {
-  if (!w._job) { w._job = findExtra(w); w._t = 0; if (!w._job) { w._wait = 3; w.st = 'Tudo em ordem'; return; } } const j = w._job, M = motor(w, j.k), [st, pose, dur] = M ? [XT[j.k][0], 'hold', j.k === 'mato' ? .28 : .3] : XT[j.k]; w.st = st; if (!walk(w, j.x, j.z, dt, 2.8, .8)) { if ((w._stuck || 0) > 14) { w._stuck = 0; w._job = null; w._wait = 2; } return; }
+  if (!w._job) { w._job = findExtra(w); w._t = 0; if (!w._job) { w._wait = 3; w.st = w._lack || 'Tudo em ordem'; w._lack = null; return; } } const j = w._job, tk = gearFor(w, j.k), M = tk === 'kit' ? null : tk; if (PICK[j.k] && !tk) { w._job = null; w._wait = 1; return; } const [st, pose, dur] = M ? [XT[j.k][0], 'hold', j.k === 'mato' ? .28 : .3] : XT[j.k]; w.st = st; if (!walk(w, j.x, j.z, dt, 2.8, .8)) { if ((w._stuck || 0) > 14) { w._stuck = 0; w._job = null; w._wait = 2; } return; }
   G.far = clamp(1 - Math.hypot(w.x - G.px, w.z - G.pz) / 32, 0, 1);
   if (j.k === 'obra') { const b = j.b; w._pose = pose; if (!list.includes(b) || b.done) { w._job = null; } else if (!b.paid && !(canPay(b) && deliver(b))) { w._job = null; w._wait = 1; } else { const s0 = b.stage, nm = def(b).name.toLowerCase(); work(b, dt * .6); if (b.stage !== s0) did(w, 'obra', 1, nm); } G.far = 1; return; }
+  if (tk && use(w, tk, dt)) { w._job = null; w._wait = 2; G.far = 1; return; }
   if (act(w, dt, dur, pose)) {
     if (j.k === 'mato') { const L = []; cellsIn(j.x, j.z, M ? 1.8 : 1.3, (c, u, v) => L.push([c, u, v])); const n = mow(L); if (n) did(w, 'mato', n); w._job = null; } else if (j.k === 'arar') { let n = 0; cellsIn(j.x, j.z, .9, c => { if (lotOK(c) && (!zones.length || (zoneOf(c) && allowed(w, c))) && till(c)) n++; }); if (n) did(w, 'arar', n); w._job = null; }
     else { const it = j.it; if (!it.alive || it.fall) w._job = null; else { const tree = it.type === 'tree'; breakItem(it, 1, w.x, w.z); if (!it.alive || it.fall) { if (tree || it.type === 'rock') did(w, j.k); w._job = null; w._wait = tree ? 1.5 : 0; } } }
@@ -133,15 +136,17 @@ function extra(w, dt) {
 /** decide o que fazer: segue as permissões da pessoa, do mais urgente ao menos urgente */
 function geral(w, dt) {
   const C = canDo(w); if (w._rig) return rigStep(w, dt); if (w.bag || w.cash || (w._ph && w._ph !== 'casa')) return vendedor(w, dt); if (w._job) return { bicho: tratador, roca: plantador, extra }[w._g || (w.role === 'tratador' ? 'bicho' : 'roca')](w, dt); if ((w._wait = (w._wait || 0) - dt) > 0) return C.vender ? vendedor(w, dt) : idle(w, dt);
-  const st = [], go = (g, f) => { w._wait = 0; f(w, 0); if (w._job) { w._g = g; return true; } st.push(w.st); }; if (C.animais && go('bicho', tratador)) return; if (C.maquinas && seekRig(w)) return; if ((C.regar || C.colher || C.plantar) && go('roca', plantador)) return; if ((C.arar || C.mato || C.lenha || C.pedra || C.obra) && go('extra', extra)) return;
-  w._wait = 2.5; if (!C.vender) w.st = st.find(x => /^Sem /.test(x) && x !== 'Sem animais') || st[0] || 'Sem tarefas: escolha em Minha gente'; else vendedor(w, dt);
+  const st = [], go = (g, f) => { w._wait = 0; f(w, 0); if (w._job) { w._g = g; return true; } st.push(w.st); }; if (C.animais && go('bicho', tratador)) return; if (seekRig(w)) return; if ((C.regar || C.colher || C.plantar) && go('roca', plantador)) return; if ((C.arar || C.mato || C.lenha || C.pedra || C.obra) && go('extra', extra)) return;
+  w._wait = 2.5; if (!C.vender) w.st = st.find(x => /^(Sem|Ferram)/.test(x) && x !== 'Sem animais') || st[0] || 'Sem tarefas: escolha em Minha gente'; else vendedor(w, dt);
 }
 export function simStaff(dt) { for (const w of staff) { w._sp = 0; w._pose = null; const rest = (G.hour > 20.5 || G.hour < 5.2) && !(w._ph && w._ph !== 'casa'); w._rest = false; if (w._rig && (rest || w.owed)) dropRig(w); if (w.owed) { w.st = 'Parado: sem salário'; const [x, z] = home(); walk(w, x + w.id % 4 * .9 - 1, z, dt, 1.6, .5); } else if (rest) { w.st = 'Descansando'; w._rest = true; } else geral(w, dt); } }
+// o kit da equipe é pintado de azul, para não confundir com as suas ferramentas
+const kits = new Map(), kitMat = m => { let c = kits.get(m); if (!c) { c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.color.set('#7fb4ff'); kits.set(m, c); kits.set(c, c); } return c; }, inTool = n => { for (let o = n; o; o = o.parent) if (o.userData.isTool) return true; return false; };
 export function updateStaff(dt) {
-  simStaff(dt); for (const w of staff) { if (w._log) { w._log.t += dt; w._log.age += dt; if (w._log.t > (w._g === 'bicho' ? 1 : 6) || w._log.age > 40) flush(w); } if (w._up) continue; const o = w._p.obj, far = Math.hypot(w.x - G.px, w.z - G.pz) > (G.low ? 45 : 90); o.visible = !w._rest && !far; if (!o.visible) continue; const y = height(w.x, w.z); o.position.set(w.x, y < -.4 ? -.4 : y, w.z); o.rotation.y = w._ry; const p = w._pose, tool = motor(w, w._job?.k) || w.bag && 'sementes' || { arar: 'enxada', mato: 'foice', lenha: 'machado', pedra: 'picareta', colher: 'foice', plantar: 'sementes', regar: 'regador', milho: 'sementes', racao: 'sementes', comprada: 'sementes', agua: 'regador' }[w._job?.k] || null; if (w._tn !== tool) { w._tn = tool; w._p.setTool(tool); } w._ph2 = ((w._ph2 || 0) + dt / .8) % 1; w._p.pose(w._sp ? 'walk' : p || 'idle', dt, w._sp, p ? w._ph2 : 0, tool); } showRigs(dt);
+  simStaff(dt); for (const w of staff) { if (w._log) { w._log.t += dt; w._log.age += dt; if (w._log.t > (w._g === 'bicho' ? 1 : 6) || w._log.age > 40) flush(w); } if (w._up) continue; const o = w._p.obj, far = Math.hypot(w.x - G.px, w.z - G.pz) > (G.low ? 45 : 90); o.visible = !w._rest && !far; if (!o.visible) continue; const y = height(w.x, w.z); o.position.set(w.x, y < -.4 ? -.4 : y, w.z); o.rotation.y = w._ry; const p = w._pose, tool = motor(w, w._job?.k) || w.bag && 'sementes' || { arar: 'enxada', mato: 'foice', lenha: 'machado', pedra: 'picareta', plantar: 'balde', regar: 'balde', milho: 'balde', racao: 'balde', comprada: 'balde', agua: 'balde' }[w._job?.k] || null; if (w._tn !== tool) { w._tn = tool; w._p.setTool(tool); if (['enxada', 'foice', 'machado', 'picareta'].includes(tool)) w._p.obj.traverse(n => { if (n.isMesh && n.parent && inTool(n)) { n.material = kitMat(n.material); } }); } w._ph2 = ((w._ph2 || 0) + dt / .8) % 1; w._p.pose(w._sp ? 'walk' : p || 'idle', dt, w._sp, p ? w._ph2 : 0, tool); } showRigs(dt);
 }
-export const saveStaff = () => ({ conf: { ...conf, sell: { ...conf.sell } }, list: staff.map(w => ({ id: w.id, role: w.role, name: w.name, look: w.look, x: w.x, z: w.z, owed: w.owed, crop: w.crop, can: w.can, bag: w.bag, cash: w.cash, seeds: w.seeds })) });
-export function loadStaff(o) { if (!o) return; Object.assign(conf, o.conf, { sell: { ...conf.sell, ...o.conf.sell } }); for (const w of o.list) { staff.push(w); body(w); uid = Math.max(uid, w.id + 1); } }
+export const saveStaff = () => ({ conf: { ...conf, sell: { ...conf.sell } }, list: staff.map(w => ({ id: w.id, role: w.role, name: w.name, look: w.look, x: w.x, z: w.z, owed: w.owed, crop: w.crop, can: w.can, tools: w.tools, bag: w.bag, cash: w.cash, seeds: w.seeds })) });
+export function loadStaff(o) { if (!o) return; Object.assign(conf, o.conf, { sell: { ...conf.sell, ...o.conf.sell } }); for (const w of o.list) { if (w.can?.maquinas) { w.tools ||= Object.fromEntries(Object.keys(GEARS).map(k => [k, true])); delete w.can.maquinas; } staff.push(w); body(w); uid = Math.max(uid, w.id + 1); } }
 G.workerThumbs = () => { for (const n in PEOPLE_W) { const p = G.makePerson(PEOPLE_W[n]); p.pose('idle', .5); G.shotPerson('w_' + n, p.obj); } };
 
 /** chegar perto de um funcionário e conversar */

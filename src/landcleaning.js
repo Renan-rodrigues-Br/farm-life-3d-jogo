@@ -52,6 +52,7 @@ export const IMPLEMENTS = {
   colheitadeira: { name: 'Colheitadeira', price: 4800, level: 3, z: -1.6, hw: 1.25, desc: 'Colhe tudo o que está maduro em faixas', drag: .75 },
 };
 export function workImplement(k, x, z, ry, speed, dt) {
+  if (G.wear?.[k] >= 1) return hint('brk', `${IMPLEMENTS[k].name} com defeito. Conserte em Minha gente, na Oficina.`);
   const I = IMPLEMENTS[k], wx = x + Math.sin(ry) * I.z, wz = z + Math.cos(ry) * I.z; if (Math.abs(speed) < .3 && k !== 'carregadeira') return; if (!ownedAt(wx, wz)) { if (lotAt(wx, wz)) own(wx, wz); return; }
   const y = height(wx, wz);
   if (k === 'triturador') { const a = []; cellsRect(wx, wz, ry, I.hw, .9, (c, u, v) => a.push([c, u, v])); if (mow(a)) sfx('cut', .4); for (const b of around(wx, wz, 1.5, ['bush'])) breakItem(b, 9, x, z); }

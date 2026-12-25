@@ -71,12 +71,12 @@ export function makePerson(shirt) {
     if (ik > .01) { const T = st.two; st.sx = damp(st.sx ?? T.x, T.x, 34, dt); tq.slerp(q2.copy(sk.chest).multiply(te.setFromEuler(eu.set(st.sx, T.y, 0, "YXZ"))), ik); eu.order = 'XYZ'; hv.set(0, 0, 1).applyQuaternion(tq); tv.set(...T.p); tv.y -= 1; tv.applyQuaternion(sk.chest); tv.y += 1 + j.quadril.position.y - .92; sk.solve("Right", tv, hv, ik); } else sk.wrist('Right', hv.set(0, 0, 1).applyQuaternion(tq));
     st.tool.position.copy(sk.gripOf('Right')); if (ik > .01) { tv.set(0, st.two.u, st.two.g).applyQuaternion(tq).add(st.tool.position); if (st.two.u) hv.set(1, 0, .2).normalize().applyQuaternion(tq); sk.solve("Left", tv, hv, ik); }
   };
-  return { obj, j, pose, get held() { return st.held; }, hold(o) { if (st.held) obj.remove(st.held); st.held = o; if (o) obj.add(o); }, setTool(n) { if (st.tool) obj.remove(st.tool); st.tool = null; st.sx = undefined; if (n) { st.tool = model('ferramentas', n); st.tool.position.set(0, 0, 0); st.tool.traverse(o => { o.castShadow = true; }); obj.add(st.tool); } }, get step() { return Math.sin(st.t * 1.35); } };
+  return { obj, j, pose, get held() { return st.held; }, hold(o) { if (st.held) obj.remove(st.held); st.held = o; if (o) obj.add(o); }, setTool(n) { if (st.tool) obj.remove(st.tool); st.tool = null; st.sx = undefined; if (n) { st.tool = model('ferramentas', n); st.tool.userData.isTool = 1; st.tool.position.set(0, 0, 0); st.tool.traverse(o => { o.castShadow = true; }); obj.add(st.tool); } }, get step() { return Math.sin(st.t * 1.35); } };
 }
 G.makePerson = makePerson;
 export const player = { owned: { foice: 1, machado: 1, picareta: 1, enxada: 1, sementes: 1, regador: 1, rastelo: 1 }, slot: 0, ry: Math.PI, swing: 0, person: null, body: null, vy: 0, speed: 0 };
 G.player = player; G.warp = (x, z, y) => warp(x, z, y); let cc, col, ring, lastStep = 0, vel = { x: 0, z: 0 }, ground = false, cool = 0;
-export const toolOf = s => { const o = Object.keys(TOOLS).filter(k => TOOLS[k].slot === s && player.owned[k]); return o[o.length - 1]; };
+export const toolOf = s => { const o = Object.keys(TOOLS).filter(k => TOOLS[k].slot === s && player.owned[k] && !(G.wear?.[k] >= 1)); return o[o.length - 1]; };
 export const curTool = () => toolOf(player.slot);
 /** escolhe direto, sem alternar (roda de ferramentas) */
 export function setSlot(i) { if (G.vehicle?.driving) return; if (i !== player.slot) { player.slot = i; G.hands = i < 0; player.swing = 0; G.reTool(); } sfx('tick'); emit('tool'); }

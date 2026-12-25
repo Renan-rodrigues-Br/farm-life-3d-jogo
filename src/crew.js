@@ -13,6 +13,7 @@ import { fixedBox, drop } from './physics.js';
 import { eco } from './economy.js';
 import { staff, canDo, conf, walk, did } from './staff.js';
 import { zones, zoneOf, allowed, cropAt } from './zones.js';
+import { canUse, broken, use, wantFix, toolsOf } from './toolshed.js';
 import * as FX from './effects.js';
 import { sfx } from './audio.js';
 
@@ -24,15 +25,15 @@ export const initCrew = s => { scene = s; };
 function rig(m) { if (m.o) return; m.o = new THREE.Group(); const t = model('trator'); if (!m.own) tintTractor(t, 48); else if (V.mk2) tintTractor(t, 205); m.o.add(t); m.w = []; t.traverse(n => { if (/^roda/.test(n.name)) m.w.push(n); n.castShadow = true; }); m.a = 0; m.o.rotation.order = 'YXZ'; scene.add(m.o); }
 function solid(m, on) { if (m.col) { drop(m.col); m.col = null; } if (on && !m.own) m.col = fixedBox(m.x, height(m.x, m.z) + .9, m.z, .75, .9, 1.4, m.ry); }
 function place(m, dt = 0) { const y = height(m.x, m.z), s = Math.sin(m.ry), c = Math.cos(m.ry), p = Math.atan2(height(m.x + s * 1.2, m.z + c * 1.2) - height(m.x - s * 1.2, m.z - c * 1.2), 2.4); m.o.position.set(m.x, y, m.z); m.o.rotation.set(-p, m.ry, 0); m.a += (m.sp || 0) * dt; for (const w of m.w) w.rotation.x = m.a / (/^rodaT/.test(w.name) ? .68 : .4); if (m.i) m.i.position.y += ((m.down ? -.1 : .38) - m.i.position.y) * Math.min(1, dt * 7); if (m.own && dt) setPose(m.x, m.z, m.ry); }
-const busy = k => fleet.concat(mine).some(m => m.driver && m.k === k) || (V.driving && V.attached === k);
+export const busyWith = k => busy(k); const busy = k => fleet.concat(mine).some(m => m.driver && m.k === k) || (V.driving && V.attached === k);
 function hitch(m, k) { if (m.i) m.o.remove(m.i); if (m.k && V.impl[m.k]?.o && !(m.own && V.attached === m.k)) V.impl[m.k].o.visible = true; m.k = k; m.i = null; if (k) { m.i = implModel(k); m.i.position.y = .38; m.o.add(m.i); if (V.impl[k]?.o) V.impl[k].o.visible = false; } }
 export const canBuyTeam = () => fleet.length < capNow();
 export function buyTeam() {
   const l = LOTS[0]; let x = l.gateX - 7, z = 21; for (let i = 0; i < 60; i++) { const u = l.gateX - 7 - (i % 6) * 3.2, v = 21 - (i / 6 | 0) * 4.2; if (!blocked[cell(u, v)] && !fleet.some(m => Math.hypot(m.x - u, m.z - v) < 3)) { x = u; z = v; break; } }
-  addTeam({ x, z, ry: 0 }); emit('toast', { t: 'Trator da equipe entregue no sítio. Dê a permissão de máquinas a alguém em Minha gente.' });
+  addTeam({ x, z, ry: 0 }); emit('toast', { t: 'Trator da equipe entregue no sítio. Escolha quem pode dirigir em Minha gente, no botão Tarefas.' });
 }
 function addTeam(o) { const m = { ...o, px: o.px ?? o.x, pz: o.pz ?? o.z, pr: o.pr ?? o.ry }; fleet.push(m); rig(m); place(m, .001); solid(m, true); }
-export const saveFleet = () => fleet.map(m => ({ x: m.px, z: m.pz, ry: m.pr })); export function loadFleet(L) { for (const o of L || []) addTeam(o); }
+export const saveFleet = () => fleet.map(m => ({ x: m.px, z: m.pz, ry: m.pr, wear: m.wear || 0 })); export function loadFleet(L) { for (const o of L || []) addTeam(o); }
 /* ---- o que há para fazer com máquina ---- */
 const owned = (x, z) => LOTS.some(l => l.owned && x > l.x0 + .5 && x < l.x1 - .5 && z > l.z0 + .5 && z < l.z1 - .5);
 function wants(w, k) {
@@ -55,8 +56,8 @@ function lane(w, k, m) {
 const free = m => !m.driver, usable = () => V.owned && conf.meu !== false && !V.driving && V.fuel > 4 && !G.vehicle.lentOff;
 /** existe trabalho de máquina para esta pessoa? */
 export function seekRig(w) {
-  const C = canDo(w); if (!C.maquinas || w._rig) return false; const p = vpos(); mine.x = p.x; mine.z = p.z; mine.ry = V.ry; const M = fleet.filter(free).concat(usable() && free(mine) ? [mine] : []).sort((a, b) => Math.hypot(a.x - w.x, a.z - w.z) - Math.hypot(b.x - w.x, b.z - w.z)); if (!M.length) return false;
-  for (const k of ['colher', 'plantar', 'regar', 'arar', 'mato']) { if (!(C[k] || (k === 'mato' && C.arar && zones.length)) || !V.impl[USE[k]] || busy(USE[k])) continue; const j = lane(w, k, M[0]); if (!j) continue; const m = M[0]; if (m.own) { m.px = m.x; m.pz = m.z; m.pr = m.ry; } m.driver = w; m.job = j; w._rig = m; w._rs = 'buscar'; w._rt = 0; return true; } return false;
+  const C = canDo(w), P = toolsOf(w); if (w._rig || !(P.trator || P.equipe)) return false; const p = vpos(); mine.x = p.x; mine.z = p.z; mine.ry = V.ry; const M = fleet.filter(m => P.equipe && free(m) && !m.wear || P.equipe && free(m) && m.wear < 1).concat(canUse(w, 'trator') && usable() && free(mine) ? [mine] : []).sort((a, b) => Math.hypot(a.x - w.x, a.z - w.z) - Math.hypot(b.x - w.x, b.z - w.z)); if (!M.length) { const q = P.equipe && fleet.find(m => m.wear >= 1 && !m.driver); if (q) wantFix(w, 'equipe', q); else if (P.trator && V.owned && broken('trator')) wantFix(w, 'trator'); return false; }
+  for (const k of ['colher', 'plantar', 'regar', 'arar', 'mato']) { if (!(C[k] || (k === 'mato' && C.arar && zones.length)) || !P[USE[k]] || !V.impl[USE[k]] || busy(USE[k])) continue; const j = lane(w, k, M[0]); if (!j) continue; if (broken(USE[k])) { wantFix(w, USE[k]); continue; } const m = M[0]; if (m.own) { m.px = m.x; m.pz = m.z; m.pr = m.ry; } m.driver = w; m.job = j; w._rig = m; w._rs = 'buscar'; w._rt = 0; return true; } return false;
 }
 export function dropRig(w) {
   const m = w._rig; if (!m) return; w._rig = null; if (w._up) { w._up = false; scene.add(w._p.obj); w.x = m.x + Math.cos(m.ry) * 1.7; w.z = m.z - Math.sin(m.ry) * 1.7; w._p.obj.rotation.set(0, w._ry, 0); } m.driver = null; m.job = null; m.sp = 0; m.down = false; hitch(m, null); if (m.own) { m.o && (m.o.visible = false); setPose(m.x, m.z, m.ry); lend(false); } else { place(m, .001); solid(m, true); }
@@ -74,12 +75,12 @@ function toil(w, m, dt) {
 }
 export function rigStep(w, dt) {
   if (dt > .12) { const n = Math.ceil(dt / .1); for (let i = 0; i < n && w._rig; i++) rigStep(w, dt / n); return; }
-  const m = w._rig, C = canDo(w); w._pose = null; if (!C.maquinas || (m.own && (V.driving || V.fuel <= .5))) return dropRig(w); w._rt += dt;
+  const m = w._rig, C = canDo(w); w._pose = null; if ((m.own && (V.driving || V.fuel <= .5))) return dropRig(w); w._rt += dt;
   if (w._rs === 'buscar') { w.st = m.own ? 'Buscando o seu trator' : 'Indo para o trator da equipe'; if (m.own) { const p = vpos(); m.x = p.x; m.z = p.z; m.ry = V.ry; } if (w._rt > 70) return dropRig(w); if (!walk(w, m.x, m.z, dt, 3.2, 2.3)) return; rig(m); m.o.visible = true; solid(m, false); if (m.own) lend(true); w._up = true; m.o.add(w._p.obj); w._p.setTool(null); w._tn = null; w._p.obj.position.set(0, .4, -.62); w._p.obj.rotation.set(0, 0, 0); hitch(m, USE[m.job.k]); w._rs = 'vai'; w._rt = 0; m.sp = 0; sfx('engine', .5 * clamp(1 - Math.hypot(m.x - G.px, m.z - G.pz) / 40, 0, 1)); return; }
   const j = m.job; G.far = clamp(1 - Math.hypot(m.x - G.px, m.z - G.pz) / 40, 0, 1);
   if (w._rs === 'vai') { w.st = 'Dirigindo até a faixa'; m.down = false; const l = drive(m, j.x, j.a, dt, 4.4); if (l < 1.3 || w._rt > 45) { if (w._rt > 45) w._rt = 0; w._rs = 'faixa'; w._rt = 0; } }
-  else if (w._rs === 'faixa') { w.st = DOING[j.k]; const s = Math.sign(j.b - j.a), far = (j.b - m.z) * s; const near = Math.abs(m.x - j.x) < 1.6; m.down = near; drive(m, j.x, m.z + s * Math.max(3, Math.min(5, far)), dt, 3.1); if (near) toil(w, m, dt); if (far < 0 || w._rt > 70) { w._rs = 'escolhe'; w._rt = 0; } }
-  else if (w._rs === 'escolhe') { m.down = false; m.sp = 0; if (w._rt > .3) { m.job = null; let q = null; for (const k of [j.k, 'colher', 'plantar', 'regar', 'arar', 'mato']) if ((C[k] || (k === 'mato' && C.arar && zones.length)) && V.impl[USE[k]] && (m.k === USE[k] || !busy(USE[k])) && (q = lane(w, k, m))) break; if (q) { m.job = q; if (m.k !== USE[q.k]) { hitch(m, USE[q.k]); sfx('hammer', .5 * G.far); } w._rs = 'vai'; } else { m.job = j; w._rs = 'volta'; } w._rt = 0; } }
+  else if (w._rs === 'faixa') { w.st = DOING[j.k]; const s = Math.sign(j.b - j.a), far = (j.b - m.z) * s; const near = Math.abs(m.x - j.x) < 1.6; m.down = near; drive(m, j.x, m.z + s * Math.max(3, Math.min(5, far)), dt, 3.1); if (near) toil(w, m, dt); if ((near && use(w, m.k, dt)) || (m.own ? use(w, 'trator', dt) : use(w, 'equipe', dt, m))) { G.far = 1; dropRig(w); w._wait = 2; return; } if (far < 0 || w._rt > 70) { w._rs = 'escolhe'; w._rt = 0; } }
+  else if (w._rs === 'escolhe') { m.down = false; m.sp = 0; if (w._rt > .3) { m.job = null; let q = null; for (const k of [j.k, 'colher', 'plantar', 'regar', 'arar', 'mato']) if ((C[k] || (k === 'mato' && C.arar && zones.length)) && canUse(w, USE[k]) && (m.k === USE[k] || !busy(USE[k])) && (q = lane(w, k, m))) break; if (q) { m.job = q; if (m.k !== USE[q.k]) { hitch(m, USE[q.k]); sfx('hammer', .5 * G.far); } w._rs = 'vai'; } else { m.job = j; w._rs = 'volta'; } w._rt = 0; } }
   else { w.st = 'Guardando o trator'; const l = drive(m, m.px, m.pz, dt, 4.4); if (l < 1.6 || w._rt > 50) { dropRig(w); w._wait = 3; } }
   G.far = 1; if (w._rig) { w.x = m.x; w.z = m.z; w._ry = m.ry; place(m, dt); if (m.sp > .5 && (m.ft = (m.ft || 0) - dt) < 0 && Math.hypot(m.x - G.px, m.z - G.pz) < 60) { m.ft = .12; FX.smoke(m.x + Math.sin(m.ry) * .62, height(m.x, m.z) + 2.05, m.z + Math.cos(m.ry) * .62, .5); } }
 }

@@ -32,7 +32,7 @@ function step(dt) {
   if (D && input.touch) { // no celular: empurre o analógico para onde quer ir; para trás dá ré
     const m = Math.min(1, Math.hypot(input.x, input.z)); if (m > .12) { const y = camYaw(), want = Math.atan2(input.x * Math.cos(y) + input.z * Math.sin(y), -input.x * Math.sin(y) + input.z * Math.cos(y)), d = angDiff(V.ry, want); if (Math.abs(d) > 2.25) { thr = -m; st = -clamp(angDiff(V.ry + Math.PI, want) * 1.6, -1, 1); } else { st = clamp(d * 1.7, -1, 1); thr = m * (Math.abs(d) > 1.1 ? .5 : 1); } } }
   else if (D) { thr = -input.z; st = -input.x * (thr < -.05 || V.speed < -.4 ? 1 : 1); }
-  const work = V.down && V.attached ? IMPLEMENTS[V.attached].drag * (V.mk2 ? 7 : 5) : V.mk2 ? 13 : 9.5, max = (V.fuel <= 0 ? 1.8 : work) * (thr < 0 ? .5 : 1), want = thr * max;
+  const work = V.down && V.attached ? IMPLEMENTS[V.attached].drag * (V.mk2 ? 7 : 5) : V.mk2 ? 13 : 9.5, max = (V.fuel <= 0 || G.wear?.trator >= 1 ? 1.8 : work) * (thr < 0 ? .5 : 1), want = thr * max;
   const acc = D && input.jump ? 22 : Math.abs(want) < .05 ? 7 : want * V.speed < 0 ? 16 : 6.5; V.speed += clamp((D && !input.jump ? want : 0) - V.speed, -acc * dt, acc * dt); steer = damp(steer, st * .55, 9, dt);
   const sp = Math.abs(V.speed); if (sp < .02 && !D) { return; } const turn = steer / .55 * Math.min(1, sp / 1.6) * (1.75 - Math.min(sp, 12) * .062) * Math.sign(V.speed || 1); let ry = V.ry + turn * dt;
   const inside = hits(p.x, py, p.z, V.ry); if (!inside && hits(p.x, py, p.z, ry)) ry = V.ry; let nx = p.x, nz = p.z;
