@@ -79,12 +79,12 @@ on('key', k => {
   if (G.mode === 'build') { if (k === 'KeyR') rotateGhost(input.run ? -1 : 1); if (k === 'KeyT') focus.low = !focus.low; } if (G.mode === 'play') { const n = /^Digit([1-7])$/.exec(k); if (n) selectTool(n[1] - 1); if ((k === 'Digit0' || k === 'KeyX') && player.slot >= 0) selectTool(-1); if (k === 'KeyG') toggleAttach(); if (k === 'KeyC') UI.openPanel('comida'); if (k === 'KeyU') UI.openPanel('equipe'); if (k === 'KeyQ') toggleDown(); if (k === 'KeyH') callHorse(); }
 });
 on('midnight', () => { newDay(); emit('toast', { t: 'Novo dia: preços e encomendas atualizados' }); if (G.opts.regrow) for (let c = 0; c < veg.length; c++) if (inLotCell(c) && !veg[c] && Math.random() < .05) growWeed(c); emit('save'); });
-const pass = s => { for (; s > 0; s -= 1) { updateFarming(1); simAnimals(1); simLivestock(1); simOrchard(1); if (s % 3 < 1) simStaff(1); } };
+const pass = (s, night) => { for (; s > 0; s -= 1) { updateFarming(1); simAnimals(1); simLivestock(1); simOrchard(1); if (!night && s % 3 < 1) simStaff(1); } };
 const fade = f => { const e = $('#fade'); e.classList.add('on'); G.mode = 'sleep'; emit('mode'); setTimeout(() => { f(); G.mode = 'play'; emit('mode'); emit('vit'); e.classList.remove('on'); save(true); }, 900); };
 G.viewAt = (x, z) => { focus.x = x; focus.z = z; focus.h = Math.min(focus.h, 19); };
 G.sleep = nap => fade(() => {
   if (nap) { G.hour = Math.min(19, G.hour + 2.5); pass(45); vit.rest = Math.min(100, vit.rest + 45); vit.food = Math.max(5, vit.food - 6); emit('toast', { t: 'Um cochilo e já dá para continuar' }); return; }
-  const h = G.hour > 12 ? 24 - G.hour + 6 : 6 - G.hour; if (G.hour > 12) { G.day++; emit('midnight'); } G.hour = 6; pass(h / 24 * DAY * .75); vit.rest = 100; vit.food = Math.max(8, vit.food - 18); vit.hp = Math.min(100, vit.hp + 30); G.weather.next = 60 + Math.random() * 120; if (Math.random() < .7) setWeather('sol'); emit('toast', { t: `Bom dia! Dia ${G.day}` });
+  const h = G.hour > 12 ? 24 - G.hour + 6 : 6 - G.hour; if (G.hour > 12) { G.day++; emit('midnight'); } G.hour = 6; pass(h / 24 * DAY * .75, true); vit.rest = 100; vit.food = Math.max(8, vit.food - 18); vit.hp = Math.min(100, vit.hp + 30); G.weather.next = 60 + Math.random() * 120; if (Math.random() < .7) setWeather('sol'); emit('toast', { t: `Bom dia! Dia ${G.day}` });
 });
 G.wed = f => { sfx('fanfare'); fade(f); };
 G.faint = () => { if (G.mount) dismount(); sfx('thud'); fade(() => { if (V.driving) exit(); if (G.hour > 6) { G.day++; emit('midnight'); } G.hour = 7; const h = homeSpot(), c = Math.min(200, Math.round(eco.money * .1)); if (h) warp(h.x, h.z, h.y); else warp(0, 23); vit.hp = 50; vit.food = 45; vit.rest = 80; eco.money -= c; emit('toast', { t: `Você desmaiou e um vizinho te levou para casa.${c ? ` O remédio custou ${money(c)}.` : ''}`, kind: 'warn' }); }); };

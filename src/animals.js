@@ -44,10 +44,10 @@ export function simAnimals(dt) {
   for (const b of list) {
     if (b.type !== 'galinheiro' || !b.done) continue; ini(b); const d = b.data; if (G.weather.rain > .3) d.drink = Math.min(100, d.drink + dt * .5);
     for (const h of [...d.birds]) {
-      h.food = Math.max(0, h.food - dt * UP * 95); h.water = Math.max(0, h.water - dt * UP * 110);
+      h.food = Math.max(0, h.food - dt * UP * 118); h.water = Math.max(0, h.water - dt * UP * 110);
       if (h.food < 65 && d.feed > 0) { const q = Math.min(d.feed, 7, dt * 4); d.feed -= q * (G.petSave?.() || 1); h.food = Math.min(100, h.food + q * 4.5); } if (h.water < 65 && d.drink > 0) { const q = Math.min(d.drink, 5, dt * 4); d.drink -= q; h.water = Math.min(100, h.water + q * 7); }
       const good = h.food > 25 && h.water > 25; h.mood = clamp(h.mood + dt * (good ? .09 : -.16), 0, 100); starve(b, h, dt); if (h.age < 1) h.age = Math.min(1, h.age + dt / 420 * (good ? 1 : .3));
-      if (h.age >= 1 && good) { h.egg += dt / 150 * (G.petBoost?.() || 1) * (.4 + h.mood / 125); if (h.egg >= 1) { h.egg = 0; if (d.eggs.length < 24 + 10 * ((d.lvl || 1) - 1)) { d.eggs.push(spot(b)); emit('laid'); } } }
+      if (h.age >= 1 && good) { h.egg += dt / 195 * (G.petBoost?.() || 1) * (.4 + h.mood / 125); if (h.egg >= 1) { h.egg = 0; if (d.eggs.length < 24 + 10 * ((d.lvl || 1) - 1)) { d.eggs.push(spot(b)); emit('laid'); } } }
     }
     const ok = d.birds.filter(h => h.age >= 1 && h.mood > 72).length; if (ok >= 2 && d.birds.length < cap(b)) { d.hatch = (d.hatch || 0) + dt / 620; if (d.hatch >= 1) { d.hatch = 0; const h = addBird(b, { age: .05, mood: 80 }); emit('toast', { t: `Nasceu um pintinho: ${h.name}` }); emit('hatch'); } }
   }
