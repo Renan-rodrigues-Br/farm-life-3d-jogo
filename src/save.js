@@ -11,5 +11,5 @@ export async function save(quiet) {
   try { await tx('readwrite', x => { x.put(s, 'main'); }); emit('saved', quiet); } catch (e) { mem = s; emit('savefail'); } busy = false; if (want) { want = false; save(true); }
 }
 export async function wipe() { G.noSave = true; mem = null; try { await tx('readwrite', o => o.delete('main')); } catch {} }
-export function initSave() { on('save', () => { t = Math.max(t, 27); }); addEventListener('visibilitychange', () => { if (document.hidden) save(true); }); addEventListener('pagehide', () => save(true)); }
+export function initSave() { try { navigator.storage?.persist?.().catch(() => {}); } catch {} on('save', () => { t = Math.max(t, 27); }); document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); }); addEventListener('pagehide', () => save(true)); }
 export function updateSave(dt) { if ((t += dt) > 30) save(true); }

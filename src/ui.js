@@ -57,7 +57,7 @@ export function hotbar() {
 }
 let hd = 0; on('inv', () => { hd = 1; }); on('tool', () => { hotbar(); const n = $('#tname'); n.classList.remove('show'); void n.offsetWidth; n.classList.add('show'); }); on('impl', hotbar); on('drive', d => { document.body.classList.toggle('drive', d); hotbar(); if (d && !G.tipDrive) { G.tipDrive = 1; toast({ t: input.touch ? 'Direcione com o analógico. Abaixe o implemento para trabalhar.' : 'WASD dirige, Espaço freia, Q abaixa o implemento, G acopla, E sai.' }); } });
 /** troca a vista do jogo */
-export function nextView() { const v = cycleView(); $('#tname').textContent = 'Câmera: ' + v.toLowerCase(); const n = $('#tname'); n.classList.remove('show'); void n.offsetWidth; n.classList.add('show'); sfx('tick'); }
+export function nextView() { const v = cycleView(); $('#tname').textContent = 'Câmera: ' + v.toLowerCase(); if (G.opts.cam === 3 && !G.tipFree) { G.tipFree = 1; toast({ t: input.touch ? 'Câmera livre: arraste para girar e use dois dedos para o zoom.' : 'Câmera livre: mouse gira, rodinha dá zoom.' }); } const n = $('#tname'); n.classList.remove('show'); void n.offsetWidth; n.classList.add('show'); sfx('tick'); }
 /* recados do que cada funcionário fez: um por vez, com o rosto dele */
 const nq = []; let nb = 0; function news() { if (nb || !nq.length) return; const o = nq.shift(), k = PEOPLE_W[o.who] ? o.who : 'Tião', n = el(`<div class="news">${img('w_' + k)}<span><b>${o.who}</b> ${o.text}</span></div>`, $('#news')); nb = 1; setTimeout(() => n.classList.add('out'), 3200); setTimeout(() => { n.remove(); nb = 0; news(); }, 3550); }
 on('work', o => { if (G.mode === 'sleep') return; nq.push(o); if (nq.length > 3) nq.shift(); news(); });
