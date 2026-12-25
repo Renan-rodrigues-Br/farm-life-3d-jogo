@@ -9,19 +9,22 @@ import { CROPS } from './farming.js';
 import { sfx } from './audio.js';
 
 export const EXPRESS = { madeira: 18, pedra: 21, milho: 24, palha: 5 }, PER_FEED = 1.7;
+/** cada compra rápida encarece as próximas em 15%; a cada dia o preço recua um pouco */
+G.rush = 0; export const rushK = () => 1 + .15 * Math.min(20, G.rush || 0), ex = k => Math.ceil(EXPRESS[k] * rushK()), rushUp = () => { G.rush = Math.min(20, (G.rush || 0) + 1); }, rushText = () => G.rush ? `Compra rápida está ${Math.round((rushK() - 1) * 100)}% mais cara. Cada uso sobe 15%, e cada dia que passa baixa um pouco.` : 'Cada compra rápida deixa as próximas 15% mais caras.';
+on('midnight', () => { G.rush = Math.max(0, (G.rush || 0) - 2); });
 const up5 = v => Math.ceil(v / 5) * 5;
 /* ---- ração ---- */
 const herd = b => b.data.birds || b.data.an || []; export const hasFeed = b => b.data.birds ? !!henFeed() : !!foodOf(b);
-export const feedCost = b => up5((100 - (b.data.feed || 0)) * PER_FEED);
+export const feedCost = b => up5((100 - (b.data.feed || 0)) * PER_FEED * rushK());
 /** abrigos com o cocho baixo e sem nada no estoque para pôr nele */
 export const starving = (lim = 40) => list.filter(b => b.done && herd(b).length && !b.data.paid && (b.data.feed || 0) < lim && !hasFeed(b));
-export function buyFeed(b) { if (!eco.spend(feedCost(b))) return false; b.data.feed = 100; b.data.paid = 0; sfx('sow'); emit('feed'); emit('toast', { t: 'Ração entregue: cocho cheio' }); emit('save'); return true; }
+export function buyFeed(b) { if (!eco.spend(feedCost(b))) return false; rushUp(); b.data.feed = 100; b.data.paid = 0; sfx('sow'); emit('feed'); emit('toast', { t: 'Ração entregue: cocho cheio' }); emit('save'); return true; }
 /* ---- materiais que faltam ---- */
-export const lackCost = L => (L.madeira || 0) * EXPRESS.madeira + (L.pedra || 0) * EXPRESS.pedra;
+export const lackCost = L => (L.madeira || 0) * ex('madeira') + (L.pedra || 0) * ex('pedra');
 /** abre a oferta de compra do que falta; `then` conclui a entrega */
 G.offerLack = (title, need, rs, then) => { const L = { madeira: Math.max(0, need.madeira - inv.madeira), pedra: Math.max(0, need.pedra - inv.pedra) }; if (!L.madeira && !L.pedra) return false; sfx('tick'); G.lack = { title, L, rs: rs || 0, then }; emit('open', 'falta'); return true; };
-export function buyLack() { const q = G.lack, c = lackCost(q.L); if (eco.money < c + q.rs) return eco.spend(c + q.rs); if (!eco.spend(c)) return false; for (const k in q.L) inv[k] += q.L[k]; emit('inv'); G.lack = null; q.then(); emit('save'); return true; }
-export function buyExpress(k, n) { if (room(k) < n) return emit('full', k); if (eco.spend(n * EXPRESS[k])) { give(k, n); emit('save'); } }
+export function buyLack() { const q = G.lack, c = lackCost(q.L); if (eco.money < c + q.rs) return eco.spend(c + q.rs); if (!eco.spend(c)) return false; rushUp(); for (const k in q.L) inv[k] += q.L[k]; emit('inv'); G.lack = null; q.then(); emit('save'); return true; }
+export function buyExpress(k, n) { if (room(k) < n) return emit('full', k); if (eco.spend(n * ex(k))) { rushUp(); give(k, n); emit('save'); } }
 /* ---- pedidos dos funcionários: um cartão pequeno com sim ou não ---- */
 export let ask = null; const quiet = {}; let left = 0;
 function put(o) { if (ask || (quiet[o.key] || 0) > G.time || G.mode !== 'play' || G.eating) return; ask = o; left = o.left || 40; sfx('bell', .5); emit('ask', o); }
@@ -38,8 +41,8 @@ export function updateSupply(dt) { if (ask && G.mode === 'play') { if (ask.off?.
 const names = L => { const n = [...new Set(L.map(b => def(b).name.toLowerCase()))]; return n.length > 1 ? n.slice(0, -1).join(', ') + ' e ' + n[n.length - 1] : n[0]; };
 /** o tratador não achou comida: compra sozinho, se combinado, ou pergunta. A ração paga ele mesmo leva até o cocho */
 export function askFeed(w, auto) {
-  const L = starving(); if (!L.length) return; const cost = L.reduce((a, b) => a + feedCost(b), 0), go = () => { let s = 0; for (const b of L) if (list.includes(b) && !b.data.paid) { const c = feedCost(b); if (eco.money < c) continue; eco.money -= c; s += c; b.data.paid = 1; } if (s) { emit('money', -s); sfx('coin'); emit('work', { who: w.name, text: `comprou ração por ${money(s)}` }); emit('save'); } };
+  const L = starving(); if (!L.length) return; const cost = L.reduce((a, b) => a + feedCost(b), 0), go = () => { let s = 0; for (const b of L) if (list.includes(b) && !b.data.paid) { const c = feedCost(b); if (eco.money < c) continue; eco.money -= c; s += c; b.data.paid = 1; } if (s) { rushUp(); emit('money', -s); sfx('coin'); emit('work', { who: w.name, text: `comprou ração por ${money(s)}` }); emit('save'); } };
   if (auto) { if (eco.money >= cost && !((quiet.auto || 0) > G.time)) { quiet.auto = G.time + 10; go(); } return; }
   put({ key: 'feed', who: w.name, text: `Acabou a ração: ${names(L)}. Quer que eu compre para alimentar os animais?`, cost, yes: go, off: () => !starving().length });
 }
-export function askSeeds(w) { const C = CROPS[w.crop], n = 30, cost = n * C.seed * 2; put({ key: 'seed' + w.crop, who: w.name, text: `Acabaram as sementes de ${C.name.toLowerCase()}. Compro ${n} para continuar plantando?`, cost, yes: () => { if (room(C.item) < n) return emit('full', C.item); if (eco.spend(cost)) { give(C.item, n, [w.x, w.z]); emit('save'); } }, off: () => inv[C.item] > 0 }); }
+export function askSeeds(w) { const C = CROPS[w.crop], n = 30, cost = Math.ceil(n * C.seed * 2 * rushK()); put({ key: 'seed' + w.crop, who: w.name, text: `Acabaram as sementes de ${C.name.toLowerCase()}. Compro ${n} para continuar plantando?`, cost, yes: () => { if (room(C.item) < n) return emit('full', C.item); if (eco.spend(cost)) { rushUp(); give(C.item, n, [w.x, w.z]); emit('save'); } }, off: () => inv[C.item] > 0 }); }

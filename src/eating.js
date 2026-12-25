@@ -39,6 +39,7 @@ export function eat(k) {
     const [x, z] = local(b), sx = x < TABLE[0] ? 1.12 : 2.8, pts = [[x, z]]; if (z > -.95) { if (z > .05 && Math.abs(x - TABLE[0]) < .7) pts.push([sx, Math.max(z, .75)]); else pts.push([sx, z]); } pts.push([sx, SEAT[1]], SEAT);
     let L = 0; e.path = pts.map((p, i) => { if (i) L += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]); return [...at(b, ...p), L]; }); e.len = L; e.v = Math.max(2.7, L / 1.3); e.d = 0; e.side = at(b, sx, SEAT[1]); e.seat = at(b, ...SEAT);
   }
+  if (b && def(b).rooms && G.room !== 'cozinha') { G.py = b.y + .47; e.path = [[...at(b, 1.12, -1.6), 0], [...at(b, 1.12, SEAT[1]), .5], [...at(b, ...SEAT), 1.3]]; e.len = 1.3; e.v = 2.7; e.side = at(b, 1.12, SEAT[1]); }
   G.eating = e; P.person.setTool(null); if (e.b && e.seated) serve(e); P.person.hold(prop(k)); if (e.b && !e.seated) P.person.hold(null);
 }
 function stop() { const e = G.eating; if (!e) return; if (e.left) gain(e, e.left); if (e.plate) { scene.remove(e.plate); e.plate = null; } G.eating = null; G.player.person.hold(null); if (e.b) G.warp(e.side[0], e.side[1], e.b.y + .47); G.reTool(); }

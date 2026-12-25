@@ -1,5 +1,6 @@
 // VisitorSystem: de vez em quando alguém aparece no sítio para comprar, vender barato, pedir um favor ou só prosear.
 import * as THREE from 'three';
+import { stepTo } from './route.js';
 import { G, emit, LOTS, clamp, angDiff, cell, money } from './core.js';
 import { height } from './terrain.js';
 import { inv, take, give, ITEMS, qtd } from './inventory.js';
@@ -61,7 +62,7 @@ export function updateVisitors(dt) {
   if (!v) { const ok = G.mode === 'play' && G.hour > 7 && G.hour < 17.5 && !G.inside && !G.vehicle.driving && LOTS[0].owned && Math.abs(G.px - LOTS[0].gateX) < 60 && G.pz < 40; if (ok && (wait -= dt) < 0) { wait = (110 + Math.random() * 130) * (G.repFlow?.() ?? 1); spawnVisitor(); } return; }
   const o = v.p.obj; v.t += dt; let sp = 0; const d = Math.hypot(G.px - v.x, G.pz - v.z), l = LOTS[0]; let g = null;
   if (v.st === 'vem' && v.gate) { const x = l.gateX - 1.3, z = 27.2; g = Math.hypot(x - v.x, z - v.z) > (v.at ? .6 : .3) ? [x, z] : null; if (!g && !v.at) { v.at = 1; v.t = 0; } if (v.at && v.t > v.call && G.mode === 'play') { v.call += 32; sfx('bell', clamp(1.1 - d / 90, .25, .9)); if (v.call < 40) emit('toast', { t: `${v.name} está chamando no portão: "Ô de casa!"` }); else if (v.call > 90) emit('toast', { t: `${v.name} continua no portão e já vai embora`, kind: 'warn' }); } } else if (v.st === 'vem') g = v.z > 25 ? [l.gateX, 24] : d > 2.4 && !G.inside ? [G.px, G.pz] : null; else g = v.again && d < 3.6 ? null : v.z < 24 && !v.gate ? [l.gateX, 25] : [l.gateX - 14, 35];
-  if (g) { const a = Math.atan2(g[0] - v.x, g[1] - v.z); let go = a; for (const q of [0, .6, -.6, 1.2, -1.2, 1.9, -1.9]) { const c = cell(v.x + Math.sin(a + q) * 1.1, v.z + Math.cos(a + q) * 1.1); if (c < 0 || !blocked[c]) { go = a + q; break; } } sp = v.st === 'vem' ? clamp(1 + d * .35, 2, 4.2) : v.again ? 1.5 : 2.4; v.x += Math.sin(go) * sp * dt; v.z += Math.cos(go) * sp * dt; v.ry += angDiff(v.ry, go) * Math.min(1, dt * 7); } else v.ry += angDiff(v.ry, Math.atan2(G.px - v.x, G.pz - v.z)) * Math.min(1, dt * 6);
+  if (g) { sp = v.st === 'vem' ? clamp(1 + d * .35, 2, 4.2) : v.again ? 1.5 : 2.4; v._ry = v.ry; stepTo(v, g[0], g[1], dt, sp, .12); v.ry = v._ry; } else v.ry += angDiff(v.ry, Math.atan2(G.px - v.x, G.pz - v.z)) * Math.min(1, dt * 6);
   o.visible = d < 90; o.position.set(v.x, height(v.x, v.z), v.z); o.rotation.y = v.ry; { const q = G.near(o.position); v.m.scale.setScalar(.55 * q); v.m.position.y = 1.98 + .27 * q + Math.sin(v.t * 4) * .05; v.m.material.opacity = G.indoor ? 0 : 1; } v.p.pose(sp ? 'walk' : 'idle', dt, sp);
   if (v.st === 'vem' && v.t > (v.gate ? WAIT : 100) && (v.at || !v.gate) && G.mode === 'play') { if (v.met) leave(1); else { addRep(v.gate ? -4 : -2, `${v.name} cansou de esperar e foi embora.`); if (!v.gate) like(v.name, -3); leave(1); } } if (v.st === 'vai' && (v.t > 70 || v.z > 34) && !(G.mode === 'panel' && G.visit === v)) { scene.remove(o); v = null; }
 }

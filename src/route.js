@@ -26,3 +26,17 @@ export function follow(o, path, dt, v, crowd = []) {
   for (const c of crowd) { if (c === o) continue; const u = c.x - o.x, w = c.z - o.z, d = Math.hypot(u, w); if (d > 1.7 || d < .01) continue; const f = angDiff(a, Math.atan2(u, w)); if (Math.abs(f) < 1.1) { a -= Math.sign(f || .1) * (1.7 - d) * .7; if (d < .8) k = .45; } }
   const s = Math.min(v * k * dt, l), x = o.x + Math.sin(a) * s, z = o.z + Math.cos(a) * s; if (!blocked[cell(x, z)] || blocked[cell(o.x, o.z)]) { o.x = x; o.z = z; } else { o.x += dx / l * s; o.z += dz / l * s; } o._ry += angDiff(o._ry || 0, a) * Math.min(1, dt * 7); o._sp = v * k; return false;
 }
+/* ---- andar até um ponto com o caminho calculado: usado por funcionários, família e visitas ---- */
+const shut = (x, z) => { const c = cell(x, z); return c < 0 || !!blocked[c]; };
+/** ponto livre mais perto de (x, z), de preferência do lado de quem vem */
+function freeNear(x, z, fx, fz) { let b = null, m = 1e9; for (let j = -7; j <= 7; j++) for (let i = -7; i <= 7; i++) { const u = Math.floor(x) + i + .5, v = Math.floor(z) + j + .5; if (shut(u, v)) continue; const d = Math.hypot(u - x, v - z) + .12 * Math.hypot(u - fx, v - fz); if (d < m) { m = d; b = [u, v]; } } return b; }
+export function planTo(x0, z0, x1, z1) {
+  const P = []; let a = [x0, z0], b = [x1, z1], tail = null; if (shut(x0, z0)) { const q = freeNear(x0, z0, x1, z1); if (q) { if (Math.hypot(x1 - x0, z1 - z0) < Math.hypot(q[0] - x0, q[1] - z0)) return [[x1, z1]]; P.push(q); a = q; } } if (shut(x1, z1)) { const q = freeNear(x1, z1, a[0], a[1]); if (q) { b = q; tail = [x1, z1]; } }
+  P.push(...route(a[0], a[1], b[0], b[1])); if (tail) P.push(tail); return P;
+}
+/** um passo até (x, z); devolve true quando chegou a menos de r. Refaz o caminho se o destino muda ou se empacar */
+export function stepTo(o, x, z, dt, v, r = .35, crowd = []) {
+  const l = Math.hypot(x - o.x, z - o.z); if (l < r) { o._wp = null; o._stuck = 0; return true; } const W = o._wp, now = G.time;
+  if (!W || (Math.hypot(W.x - x, W.z - z) > Math.min(1.5, .4 + l * .15) && now - W.t > .45) || !W.p.length || W.jam > 1.4) { const jam = W?.jam > 1.4; o._wp = { x, z, t: now, p: jam && Math.random() < .35 ? [[o.x + (Math.random() - .5) * 3, o.z + (Math.random() - .5) * 3]] : planTo(o.x, o.z, x, z), jam: 0 }; }
+  const P = o._wp, ox = o.x, oz = o.z; follow(o, P.p, dt, v, crowd); const mv = Math.hypot(o.x - ox, o.z - oz); if (mv < v * dt * .25) { P.jam += dt; o._stuck = (o._stuck || 0) + dt; } else if (o._stuck > 0) o._stuck = Math.max(0, o._stuck - dt); return false;
+}

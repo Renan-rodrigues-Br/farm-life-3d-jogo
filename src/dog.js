@@ -29,6 +29,9 @@ export function command() {
   if (!T) return false; if (T.w > 0 || T.age < .25) return true; const [, k, z] = CMD[T.i], ok = Math.abs(T.x - T.c) < z / 2 + .02; T.p._trick = ok ? k : 'nao'; T.p._tt = 0; if (ok) { T.hits++; sfx('stage', .6); if (k === 'pega') sfx('bark'); } else sfx('error'); T.i++; T.w = 1.25; if (T.i >= 3) T.end = 1; else T.c = .2 + Math.random() * .6; return true;
 }
 export function initDog() { el = document.querySelector('#train'); btn = document.querySelector('#bdog'); el.addEventListener('pointerdown', e => { e.preventDefault(); command(); }); btn.onclick = whistle; }
+/* ---- lição dada por um funcionário: vale menos que a sua e deixa uma por dia para você ---- */
+G.dogTodo = () => dogs().find(p => fitPet(p) && stageOf(p) < 3 && today(p) < PER_DAY - 1 && p.mode !== 'segue' && G.training?.p !== p);
+G.dogLesson = p => { p.tn = today(p) + 1; p.td = G.day; p._happy = 1.4; learn(p, 1); emit('save'); };
 /* ---- plaquinha: nome, fase e quanto falta ---- */
 function plate(p) {
   const s = stageOf(p), n = nextOf(p), k = `${p.name}${p.tr}${p.mode}`; if (p._pl?.k === k) return p._pl.o; const c = p._pl?.c || Object.assign(document.createElement('canvas'), { width: 320, height: 112 }), x = c.getContext('2d'); x.clearRect(0, 0, 320, 112); x.fillStyle = '#17392cee'; x.beginPath(); x.moveTo(24, 4); x.arcTo(316, 4, 316, 108, 22); x.arcTo(316, 108, 4, 108, 22); x.arcTo(4, 108, 4, 4, 22); x.arcTo(4, 4, 316, 4, 22); x.fill();

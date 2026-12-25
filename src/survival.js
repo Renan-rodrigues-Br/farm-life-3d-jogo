@@ -35,14 +35,24 @@ export function updateVitals(dt) {
 }
 export const at = (b, x, z) => { const c = Math.cos(b.ry), s = Math.sin(b.ry); return [b.x + x * c + z * s, b.z - x * s + z * c]; };
 export const homeSpot = () => { const b = bestHome(); if (!b) return null; const [x, z] = at(b, -1.5, -1.6); return { b, x, z, y: b.y + .47 }; };
+/** em que cômodo o jogador está */
+function whichRoom(b, x, z) { const D = def(b); for (const k in D.rooms) { const q = D.rooms[k], r = q.r; if (!!q.f === !!G.up && x >= r[0] && x < r[2] && z >= r[1] && z < r[3]) return k; } return null; }
 /** o que dá para usar em casa: onde o fazendeiro fica (at), onde o rótulo aparece (top) e o que faz */
 export function roomSpots(b) {
-  const night = G.hour > 18 || G.hour < 5, L = [
-    { k: 'cama', at: [-1.75, -2], r: 1.7, top: [-3, 1.5, -2.6], short: night ? 'Dormir' : 'Cochilar', label: night ? 'Dormir até amanhecer' : vit.rest < 85 ? 'Tirar um cochilo' : 'Você não está com sono', info: !night && vit.rest >= 85, act: () => G.sleep(!night) },
-    { k: 'gel', at: [.55, -2.5], r: 1, top: [.72, 2, -3.3], short: 'Geladeira', label: 'Abrir a geladeira', act: () => emit('open', 'geladeira') },
-    { k: 'fogao', at: [2.75, -2.2], r: 1.1, top: [2.8, 1.45, -3.1], short: 'Cozinhar', label: 'Cozinhar no fogão a lenha', act: () => { G.cookWith = null; emit('open', 'cozinha'); } },
-    { k: 'mesa', at: [1.05, -.35], r: 1.2, top: [1.95, 1.3, -.4], short: 'Sentar e comer', label: 'Sentar à mesa e comer', act: () => emit('open', 'comida') }];
-  if (b.type === 'mansao') L.push({ k: 'piano', at: [5.6, -1.6], r: 1.6, top: [6.6, 1.6, -2.7], short: 'Tocar piano', label: 'Tocar piano', act: () => { sfx('piano'); vit.rest = Math.min(100, vit.rest + 2); emit('vit'); } }); for (const o of L) o.spot = 1; return L;
+  const D = def(b), up = !!D.fh, W = up ? D.inside[0] : 4, big = b.type === 'mansao', cx = big ? 3.6 : 2.4, bw = big ? 1 : .85, night = G.hour > 18 || G.hour < 5, no = !night && vit.rest >= 85, bed = (k, at, r, top, room) => ({ k, room, at, r, top, short: night ? 'Dormir' : 'Cochilar', label: night ? 'Dormir até amanhecer' : no ? 'Você não está com sono' : 'Tirar um cochilo', info: no, act: () => G.sleep(!night) });
+  const L = [up ? bed('cama', [cx - bw - .75, -2.2], 1.3, [cx, 1.4, -2.5], 'quarto') : bed('cama', [-1.75, -2], 1.7, [-3, 1.5, -2.6], 'quarto'),
+    { k: 'gel', room: 'cozinha', at: [.55, -2.5], r: 1, top: [.72, 2, -3.3], short: 'Geladeira', label: 'Abrir a geladeira', act: () => emit('open', 'geladeira') },
+    { k: 'fogao', room: 'cozinha', at: [2.75, -2.2], r: 1.1, top: [2.8, 1.45, -3.1], short: 'Cozinhar', label: 'Cozinhar no fogão a lenha', act: () => { G.cookWith = null; emit('open', 'cozinha'); } },
+    { k: 'mesa', room: 'cozinha', at: [1.05, -.35], r: 1.2, top: [1.95, 1.3, -.4], short: 'Sentar e comer', label: 'Sentar à mesa e comer', act: () => emit('open', 'comida') }];
+  if (D.rooms) { const did = G.time < (G.sofaT || 0); L.push({ k: 'sofa', room: 'sala', at: [-2.65, .75], r: 1, top: [-3.4, 1.2, .75], short: 'Descansar', label: did ? 'Você já descansou no sofá' : 'Descansar no sofá', info: did, act: () => { G.sofaT = G.time + 150; vit.rest = Math.min(100, vit.rest + 10); sfx('stage', .5); emit('vit'); emit('toast', { t: 'Uns minutos no sofá e você se sente melhor' }); } }); }
+  if (up) L.push({ k: 'sobe', room: 'sala', at: [-1.85, -2.1], r: 1, top: [-2.9, 1.7, -3.1], short: 'Subir aos quartos', label: 'Subir aos quartos', act: () => goRoom(b, 'quarto') }, { k: 'desce', room: 'alto', at: [-1.7, -2.6], r: 1.3, top: [-2.7, 1.3, -3], short: 'Descer', label: 'Descer para a sala', act: () => goRoom(b, 'sala') }, bed('cama2', [-W + 2.6, .6], 1.4, [-W + 1.1, 1.2, -.2], 'quarto2'));
+  if (big) L.push({ k: 'piano', room: 'jantar', at: [5.6, -1.6], r: 1.6, top: [6.6, 1.6, -2.7], short: 'Tocar piano', label: 'Tocar piano', act: () => { sfx('piano'); vit.rest = Math.min(100, vit.rest + 2); emit('vit'); } });
+  const now = D.rooms ? G.room || (G.up ? 'alto' : 'sala') : null; for (const o of L) o.spot = 1; return now ? L.filter(o => o.room === now) : L;
+}
+/** troca de cômodo: a tela escurece por um instante e você já aparece lá; 'fora' leva ao quintal */
+export function goRoom(b, k) {
+  const D = def(b), q = D.rooms?.[k]; if (G.mode !== 'play' || G.eating || G.cooking || (!q && k !== 'fora')) return; const e = document.querySelector('#fade'); e.classList.add('on', 'fast'); G.mode = 'sleep'; emit('mode'); sfx('creakdoor');
+  setTimeout(() => { if (q) { const [x, z] = at(b, ...q.go); G.warp(x, z, b.y + .5 + (q.f ? D.fh : 0)); } else { const [x, z] = G.homeXZ(); G.warp(x, z); } G.mode = 'play'; emit('mode'); updateInside(0); e.classList.remove('on'); setTimeout(() => e.classList.remove('fast'), 320); }, 260);
 }
 G.roomAction = (b, x, z) => {
   if (b !== G.inside) return null; 
@@ -63,8 +73,9 @@ let cutB = null;
 export function updateInside(dt) {
   let f = null, po = null; for (const b of list) { const D = def(b); if (D.inside && b.done) { const dx = G.px - b.x, dz = G.pz - b.z, c = Math.cos(b.ry), s = Math.sin(b.ry), x = dx * c - dz * s, z = dx * s + dz * c, m = b === cur ? .25 : 0, I = D.inside; if (Math.abs(x) < I[0] + m && z > I[1] - m && z < I[2] + m && G.py > b.y - .3) f = b; if (D.room && !G.vehicle.driving && z > 0 && Math.hypot(x - .2, z - (D.doorZ ?? 1.9)) < (b === G.porch ? 3.4 : 2.9)) po = b; if (b.door) { const near = Math.hypot(x - .2, z - (D.doorZ ?? 1.9)) < 1.9; if (near !== b._op) { b._op = near; sfx('creakdoor', Math.hypot(dx, dz) < 8 ? 1 : 0); } b.door.rotation.y = damp(b.door.rotation.y, near ? -1.75 : 0, 7, dt); } } if (b.room) b.room.visible = b.done && Math.hypot(b.x - G.fx, b.z - G.fz) < 26; }
   if (f !== cur) { cur = G.inside = f; if (f && def(f).room && G.mount) G.dismount(); if (!G.vehicle.driving) { if (f && def(f).room) G.player.person.setTool(null); else G.reTool(); } if (f) { if (def(f).room && !G.tipIn) { G.tipIn = 1; emit('toast', { t: 'Aqui tem cama, fogão, mesa e a geladeira com a sua comida.' }); } } }
+  { const D = f && def(f); G.up = !!(D?.fh && G.py > f.y + D.fh - .4); if (D?.rooms) { const dx = G.px - f.x, dz = G.pz - f.z, c = Math.cos(f.ry), s = Math.sin(f.ry); G.room = whichRoom(f, dx * c - dz * s, dx * s + dz * c); } else G.room = null; if (cutB && f === cutB) plane.constant = f.y + D.inside[3] + (G.up ? D.fh : 0); for (const b of list) if (b.room2) { const on = b === f && G.up; b.room2.visible = on; if (on) b.room.visible = false; } }
   G.porch = f ? null : po; const T = f || po; if (T !== cutB) { if (cutB && list.includes(cutB)) cut(cutB, false); cutB = T; if (T) { plane.constant = T.y + def(T).inside[3]; cut(T, true); } }
   if (cur?.room) { const g = cur._gel ??= cur.room.getObjectByName('gel') || 0; if (g) g.rotation.y = damp(g.rotation.y, G.fridge ? -1.9 : 0, 8, dt || .016); }
-  if (f) { const [x, z] = at(f, 0, f.type === 'celeiro' ? 0 : -1); lamp.position.set(x, f.y + 2.5, z); lamp.distance = def(f).tier > 2 ? 22 : def(f).tier > 1 ? 15 : 11; } lamp.intensity = damp(lamp.intensity, f ? .35 + 1.5 * clamp(G.night || 0, 0, 1) : 0, 6, dt);
+  if (f) { const [x, z] = at(f, 0, f.type === 'celeiro' ? 0 : -1); lamp.position.set(x, f.y + 2.5 + (G.up ? def(f).fh : 0), z); lamp.distance = def(f).tier > 2 ? 22 : def(f).tier > 1 ? 15 : 11; } lamp.intensity = damp(lamp.intensity, f ? .35 + 1.5 * clamp(G.night || 0, 0, 1) : 0, 6, dt);
 }
 export const saveVit = () => ({ ...vit }); export const loadVit = o => { if (o) Object.assign(vit, o); };
