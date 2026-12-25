@@ -5,9 +5,13 @@ import { inv } from './inventory.js';
 import { list } from './construction.js';
 import { birds } from './animals.js';
 import { sfx } from './audio.js';
-export const LEVELS = [['Pequeno agricultor', 0], ['Produtor rural', 450], ['Grande fazendeiro', 1500], ['Empresário agrícola', 3800], ['Império agrícola', 8000]];
+export const LEVELS = [['Pequeno agricultor', 0], ['Produtor rural', 450], ['Grande produtor', 1500], ['Empresário agrícola', 3800], ['Império agrícola', 8000]];
 export const prog = { xp: 0, level: 1, mission: 0, n: 0 }; G.prog = prog;
-prog.add = v => { prog.xp += v; while (prog.level < 5 && prog.xp >= LEVELS[prog.level][1]) { prog.level++; sfx('fanfare'); emit('level', prog.level); } emit('xp'); };
+/* mudar de fase pede três coisas: experiência, missões do caminho da fazenda e desafios do quadro */
+export const PATH = [0, 10, 16, 22, 26], DARES = [0, 1, 4, 8, 12]; export const dares = () => G.dares?.() || 0;
+export const needs = L => [['Missões do caminho da fazenda', Math.min(prog.mission, PATH[L - 1]), PATH[L - 1]], ['Desafios do quadro de missões', Math.min(dares(), DARES[L - 1]), DARES[L - 1]], ['Experiência (XP)', Math.min(prog.xp, LEVELS[L - 1][1]), LEVELS[L - 1][1]]];
+const ready = L => needs(L).every(([, a, b]) => a >= b);
+prog.add = v => { const old = prog.xp; prog.xp += v; const X = LEVELS[prog.level]?.[1]; if (X && old < X && prog.xp >= X && !ready(prog.level + 1)) { const [m, d] = needs(prog.level + 1), f = [m[2] - m[1] && `${m[2] - m[1]} do caminho da fazenda`, d[2] - d[1] && `${d[2] - d[1]} do quadro de desafios`].filter(Boolean).join(' e '); emit('toast', { t: `Você já tem experiência para ser ${LEVELS[prog.level][0]}. Faltam missões: ${f}.` }); } while (prog.level < 5 && ready(prog.level + 1)) { prog.level++; sfx('fanfare'); emit('level', prog.level); } emit('xp'); };
 const near = t => () => { let b = null, d = 1e9; for (const i of items) if (i.alive && !i.fall && i.type === t && LOTS[i.lot]?.owned) { const l = Math.hypot(i.x - G.px, i.z - G.pz); if (l < d) { d = l; b = i; } } return b && [b.x, b.z, 2]; };
 const mk = () => [MARKET.x - 3, MARKET.z - 5, 3], bld = t => () => { const b = list.find(b => b.type === t && !b.done) || list.find(b => b.type === t); return b && [b.x, b.z, 4]; }, tr = () => { const p = G.vehicle.pos(); return G.vehicle.driving ? null : [p.x, p.z, 3]; };
 export const MISSIONS = [

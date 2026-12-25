@@ -113,7 +113,7 @@ function haul(w, dt) {
   w.x = t.x; w.z = t.z; w._ry = t.ry; sync(t); if (t.o.visible) w._p.pose('sit', dt, 0, t.steer);
 }
 /* ---- loja ---- */
-const lv = l => l > G.prog.level ? `Nível ${l}` : '', bx = (id, k, n, p, name, desc, thumb) => ({ id, name, desc: `${desc}. Você tem ${box[k]}`, thumb, price: p, buy: () => { box[k] += n; if (k === 'pal') share(); emit('inv'); } });
+const lv = l => l > G.prog.level ? `Fase ${l}` : '', bx = (id, k, n, p, name, desc, thumb) => ({ id, name, desc: `${desc}. Você tem ${box[k]}`, thumb, price: p, buy: () => { box[k] += n; if (k === 'pal') share(); emit('inv'); } });
 /** paletes comprados vão para os caminhões médio e grande */
 export function share() { let n = box.pal; for (const t of [...trucks].sort((a, b) => b.T.cap - a.T.cap)) { const q = t.T.cols % 2 ? 0 : Math.min(n, Math.floor(t.T.cols / 2) * Math.floor(t.T.rows / 2)); t.pal = q; n -= q; refresh(t); } }
 export const cargoShop = () => ({ g: 'Transporte', items: [

@@ -39,6 +39,8 @@ store('paiol', 'Paiol de palha', 6.8, 2, 200, [[0, 14], [26, 0], [24, 0], [18, 0
 store('silo_milho', 'Silo de milho', 4.6, 2, 260, [[0, 26], [14, 0, 150], [0, 10, 500], [0, 0, 350], [0, 0, 300]], [[0, 3, 0, 1.6, 3, 1.6]]);
 store('silo_trigo', 'Silo de trigo', 4.6, 3, 320, [[0, 28], [16, 0, 200], [0, 12, 700], [0, 0, 450], [0, 0, 350]], [[0, 3, 0, 1.6, 3, 1.6]]);
 store('deposito', 'Depósito da colheita', 6.4, 4, 420, [[0, 30], [30, 0, 200], [36, 0, 400], [20, 14, 400], [12, 0, 500]], [[0, 1.6, 0, 2.85, 1.6, 2.25], [1.8, .5, 2.75, .9, .5, .3]]);
+/* a casa da equipe: cada uma tem 4 camas e abre 2 vagas */
+BUILDINGS.alojamento = { name: 'Casa dos funcionários', w: 10.8, d: 9, xp: 650, level: 3, beds: 4, desc: '4 camas para a equipe morar na fazenda e 2 vagas a mais', stages: [S('Fundação', 0, 50, 200), S('Estrutura', 50, 0, 400), S('Paredes', 60, 10, 600), S('Telhado', 30, 20, 700), S('Acabamento', 20, 0, 900)], solid: [[0, 1.6, -1.1, 5.05, 1.5, 2.55], ...[-4.95, -1.65, 1.65, 4.95].map(x => [x, 1.3, 3.35, .1, 1.1, .1]), [0, .7, 1.95, .95, .4, .25]], floor: [0, .1, 2.45, 5, .15, 1.05] };
 export const HOMES = ['casa_velha', 'casa', 'sobrado', 'mansao'];
 /** a melhor casa pronta (é onde a família mora) e o nível dela: 0 antiga, 1 casa, 2 sobrado, 3 mansão */
 export const bestHome = () => list.reduce((a, b) => b.done && def(b).tier !== undefined && (!a || def(b).tier > def(a).tier) ? b : a, null); export const homeTier = () => { const h = bestHome(); return h ? def(h).tier : 0; }; G.homeTier = homeTier;

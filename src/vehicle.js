@@ -63,6 +63,16 @@ export function storeImpl(k, b) { const used = Object.keys(V.impl).filter(q => q
 export function storeAll(b) { let n = 0; for (const k in V.impl) if (k !== V.attached && V.impl[k].barn !== b.id && storeImpl(k, b)) n++; return n; }
 /** acopla direto da garagem, trocando com o que estiver no trator */
 export function takeImpl(k, b) { const old = V.attached; V.impl[k].barn = undefined; V.impl[k].y = undefined; if (old) storeImpl(old, b); V.attached = k; V.down = false; mountImpl(k); sfx('hammer'); emit('attach', k); emit('impl'); }
+/** o que dá para fazer com cada implemento, em linguagem de quem usa */
+export const JOBS = { triturador: 'Limpar o mato', arado: 'Arar a terra', semeadeira: 'Plantar', pulverizador: 'Regar', colheitadeira: 'Colher', niveladora: 'Nivelar o terreno', carregadeira: 'Arrancar pedras e tocos', reboque: 'Levar carga' };
+export const whereIs = k => V.attached === k ? 'No trator' : stored(k) ? 'Guardado no celeiro' : Math.abs(V.impl[k].x - 34.5) < 5 && V.impl[k].z > 38 && V.impl[k].z < 74 ? 'No pátio do mercado' : 'Solto no campo';
+/** escolha feita no volante: traz o implemento de onde estiver; o anterior vai para o celeiro ou, sem celeiro, para o lugar deste */
+export function chooseImpl(k) {
+  if (!V.driving || k === V.attached) return; const old = V.attached, B = G.buildings.filter(b => b.type === 'celeiro' && b.done), I = V.impl[k], was = I && { x: I.x, z: I.z, ry: I.ry }; let to = ''; V.down = false;
+  if (!k) { if (old && B.some(b => storeImpl(old, b))) emit('toast', { t: `${IMPLEMENTS[old].name}: guardado no celeiro` }); else if (old) toggleAttach(); return; }
+  I.barn = I.y = undefined; V.attached = null; if (old) { if (B.some(b => storeImpl(old, b))) to = `${IMPLEMENTS[old].name} foi para o celeiro.`; else { Object.assign(V.impl[old], was, { y: undefined, barn: undefined }); mountImpl(old); to = `${IMPLEMENTS[old].name} ficou no lugar dele.`; } }
+  V.attached = k; mountImpl(k); sfx('hammer'); emit('attach', k); emit('impl'); emit('toast', { t: `${JOBS[k]}: ${IMPLEMENTS[k].name.toLowerCase()} no trator. Chegue ao lugar e toque em Abaixar. ${to}` });
+}
 on('unbuild', b => { for (const k in V.impl) if (V.impl[k].barn === b.id) { V.impl[k].barn = V.impl[k].y = undefined; if (k !== V.attached) mountImpl(k); } });
 export const nearImpl = () => { let b = null, d = 5.5; for (const k in V.impl) { if (k === V.attached) continue; const l = Math.hypot(V.impl[k].x - vis.x, V.impl[k].z - vis.z); if (l < d) { d = l; b = k; } } return b; };
 export function toggleDown() { if (!V.driving) return; if (!V.attached) return emit('toast', { t: 'Nenhum implemento acoplado', kind: 'warn' }); V.down = !V.down; sfx('place'); emit('impl'); }
