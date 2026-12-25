@@ -20,11 +20,14 @@ export const RAW = ['ovo', 'leite', 'milho', 'laranja', 'manga', 'goiaba', 'ceno
 export const fri = Object.fromEntries([...HOME, ...RAW].map(k => [k, 0]));
 for (const k of HOME) Object.defineProperty(inv, k, { enumerable: true, get: () => fri[k], set: v => { fri[k] = v; } });
 export const BARN_CAP = 900;
-export const total = () => { let n = 0; for (const k in inv) if (!HOME.has(k)) n += inv[k]; return n; };
+/* As sementes ficam no saco, fora do estoque; o saco e o regador têm versões maiores no mercado */
+export const SEEDS = new Set(['semente', 'sem_girassol', 'sem_rosa', 'sem_cenoura', 'sem_tomate', 'sem_abobora']), BAGS = [120, 240, 420, 700], CANS = [40, 80, 140, 220];
+export const seedTotal = () => { let n = 0; for (const k of SEEDS) n += inv[k]; return n; }, seedCap = () => BAGS[G.gear?.saco || 0], waterCap = () => CANS[G.gear?.agua || 0];
+export const total = () => { let n = 0; for (const k in inv) if (!HOME.has(k) && !SEEDS.has(k)) n += inv[k]; return n; };
 export const capacity = () => 500 + BARN_CAP * (G.count?.('celeiro') || 0) + (G.extraCap?.() || 0);
 export const fridgeTotal = () => Object.values(fri).reduce((a, b) => a + b, 0), fridgeCap = () => [80, 120, 170, 250][G.homeTier?.() || 0];
 /** espaço livre no estoque a que o item pertence */
-export const room = k => Math.max(0, HOME.has(k) ? fridgeCap() - fridgeTotal() : capacity() - total());
+export const room = k => Math.max(0, SEEDS.has(k) ? seedCap() - seedTotal() : HOME.has(k) ? fridgeCap() - fridgeTotal() : capacity() - total());
 export function give(k, n, at) {
   const v = Math.min(n, room(k)); if (v < n) emit('full', k); if (v <= 0) return 0; inv[k] += v; emit('item', { k, n: v, at }); emit('inv'); return v;
 }

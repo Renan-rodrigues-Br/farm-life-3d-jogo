@@ -29,13 +29,20 @@ export function updateVitals(dt) {
 }
 export const at = (b, x, z) => { const c = Math.cos(b.ry), s = Math.sin(b.ry); return [b.x + x * c + z * s, b.z - x * s + z * c]; };
 export const homeSpot = () => { const b = bestHome(); if (!b) return null; const [x, z] = at(b, -1.5, -1.6); return { b, x, z, y: b.y + .47 }; };
+/** o que dá para usar em casa: onde o fazendeiro fica (at), onde o rótulo aparece (top) e o que faz */
+export function roomSpots(b) {
+  const night = G.hour > 18 || G.hour < 5, L = [
+    { k: 'cama', at: [-1.75, -2], r: 1.7, top: [-3, 1.5, -2.6], short: night ? 'Dormir' : 'Cochilar', label: night ? 'Dormir até amanhecer' : vit.rest < 85 ? 'Tirar um cochilo' : 'Você não está com sono', info: !night && vit.rest >= 85, act: () => G.sleep(!night) },
+    { k: 'gel', at: [.55, -2.5], r: 1, top: [.72, 2, -3.3], short: 'Geladeira', label: 'Abrir a geladeira', act: () => emit('open', 'geladeira') },
+    { k: 'fogao', at: [2.75, -2.2], r: 1.1, top: [2.8, 1.45, -3.1], short: 'Cozinhar', label: 'Cozinhar no fogão a lenha', act: () => emit('open', 'cozinha') },
+    { k: 'mesa', at: [1.05, -.35], r: 1.2, top: [1.95, 1.3, -.4], short: 'Sentar e comer', label: 'Sentar à mesa e comer', act: () => emit('open', 'comida') }];
+  if (b.type === 'mansao') L.push({ k: 'piano', at: [5.6, -1.6], r: 1.6, top: [6.6, 1.6, -2.7], short: 'Tocar piano', label: 'Tocar piano', act: () => { sfx('piano'); vit.rest = Math.min(100, vit.rest + 2); emit('vit'); } }); for (const o of L) o.spot = 1; return L;
+}
 G.roomAction = (b, x, z) => {
-  if (b !== G.inside) return null; const near = (px, pz, r) => Math.hypot(x - px, z - pz) < r;
+  if (b !== G.inside) return null; 
   if (G.eating) return { label: `Comendo ${ITEMS[G.eating.k].name.toLowerCase()}`, info: true, prog: G.eating.f || 0 };
   if (G.cooking) return { label: `Cozinhando ${ITEMS[G.cooking.k].name.toLowerCase()}`, info: true, prog: G.cooking.t / G.cooking.dur };
-  if (near(-2.4, -2.4, 1.9)) { const night = G.hour > 18 || G.hour < 5; return night ? { label: 'Dormir até amanhecer', act: () => G.sleep() } : { label: vit.rest < 85 ? 'Tirar um cochilo' : 'Você não está com sono', info: vit.rest >= 85, act: () => G.sleep(true) }; }
-  if (near(.72, -2.55, 1)) return { label: 'Abrir a geladeira', act: () => emit('open', 'geladeira') };
-  if (near(2.7, -2.4, 1.5)) return { label: 'Cozinhar no fogão a lenha', act: () => emit('open', 'cozinha') }; if (near(1.95, -.4, 1.35)) return { label: 'Sentar à mesa e comer', act: () => emit('open', 'comida') }; if (b.type === 'mansao' && near(6.6, -1.2, 1.4)) return { label: 'Tocar piano', act: () => { sfx('piano'); vit.rest = Math.min(100, vit.rest + 2); emit('vit'); } }; return null;
+  let r = null, m = 9; for (const o of roomSpots(b)) { const d = Math.hypot(x - o.at[0], z - o.at[1]) / o.r; if (d < 1 && d < m) { m = d; r = o; } } return r;
 };
 
 /* ---- vista em corte: sem telhado e com paredes baixas enquanto o jogador está dentro ---- */

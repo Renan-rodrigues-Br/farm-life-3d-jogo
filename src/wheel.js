@@ -2,7 +2,7 @@
 import { G, on, emit } from './core.js';
 import { thumb } from './assets.js';
 import { input } from './input.js';
-import { inv, ITEMS } from './inventory.js';
+import { inv, ITEMS, seedTotal, seedCap, waterCap } from './inventory.js';
 import { TOOLS } from './landcleaning.js';
 import { CROPS } from './farming.js';
 import { player, toolOf, setSlot } from './player.js';
@@ -13,7 +13,7 @@ const face = i => { const k = i < 0 ? null : toolOf(i); return k === 'sementes' 
 const pt = (a, r) => `${(Math.sin(a) * r).toFixed(1)} ${(-Math.cos(a) * r).toFixed(1)}`;
 function paint() {
   const w = Math.PI / 4, n = $('#wheel'), i = sel, k = i < 0 ? null : toolOf(i), c = count(i);
-  n.querySelector('.ring').innerHTML = `<svg viewBox="-156 -156 312 312" aria-hidden="true">` + SL.map((s, j) => { const a = j * w - w / 2 + .025, b = a + w - .05, q = j * w, x = Math.sin(q) * 105, y = -Math.cos(q) * 105, on = s === sel, z = on ? 62 : 54; return `<path class="${on ? 'on' : ''}" d="M${pt(a, R0)}L${pt(a, R1)}A${R1} ${R1} 0 0 1 ${pt(b, R1)}L${pt(b, R0)}A${R0} ${R0} 0 0 0 ${pt(a, R0)}Z"/>` + (s < 0 ? `<svg x="${x - 20}" y="${y - 20}" width="40" height="40" viewBox="0 0 24 24" class="${on ? 'dk' : ''}">${HAND}</svg>` : `<image href="${thumb(face(s))}" x="${x - z / 2}" y="${y - z / 2}" width="${z}" height="${z}"/>`) + (count(s) !== null ? `<g transform="translate(${x + 17} ${y + 17})"><rect x="-13" y="-9" width="26" height="18" rx="6"/><text y="5">${Math.min(999, count(s))}</text></g>` : ''); }).join('') + `</svg><div class="mid"><b>${i < 0 ? 'Mãos livres' : k === 'sementes' ? ITEMS[CROPS[G.seed].item].name : TOOLS[k].name}</b><small>${i < 0 ? 'Interagir e carregar' : i === 4 ? `${c} no estoque` : i === 5 ? `${c} de água` : TOOLS[k].desc}</small></div>`;
+  n.querySelector('.ring').innerHTML = `<svg viewBox="-156 -156 312 312" aria-hidden="true">` + SL.map((s, j) => { const a = j * w - w / 2 + .025, b = a + w - .05, q = j * w, x = Math.sin(q) * 105, y = -Math.cos(q) * 105, on = s === sel, z = on ? 62 : 54; return `<path class="${on ? 'on' : ''}" d="M${pt(a, R0)}L${pt(a, R1)}A${R1} ${R1} 0 0 1 ${pt(b, R1)}L${pt(b, R0)}A${R0} ${R0} 0 0 0 ${pt(a, R0)}Z"/>` + (s < 0 ? `<svg x="${x - 20}" y="${y - 20}" width="40" height="40" viewBox="0 0 24 24" class="${on ? 'dk' : ''}">${HAND}</svg>` : `<image href="${thumb(face(s))}" x="${x - z / 2}" y="${y - z / 2}" width="${z}" height="${z}"/>`) + (count(s) !== null ? `<g transform="translate(${x + 17} ${y + 17})"><rect x="-13" y="-9" width="26" height="18" rx="6"/><text y="5">${Math.min(999, count(s))}</text></g>` : ''); }).join('') + `</svg><div class="mid"><b>${i < 0 ? 'Mãos livres' : k === 'sementes' ? ITEMS[CROPS[G.seed].item].name : TOOLS[k].name}</b><small>${i < 0 ? 'Interagir e carregar' : i === 4 ? `${c} aqui, saco ${seedTotal()}/${seedCap()}` : i === 5 ? `${c} de ${waterCap()} de água` : TOOLS[k].desc}</small></div>`;
   const own = Object.keys(CROPS).filter(q => q === G.seed || inv[CROPS[q].item] > 0);
   n.querySelector('.seeds').innerHTML = own.length > 1 ? own.map(q => `<button class="${q === G.seed ? 'on' : ''}" data-q="${q}" aria-label="${CROPS[q].name}"><img src="${thumb(ITEMS[CROPS[q].item].thumb)}" alt=""><i>${inv[CROPS[q].item]}</i></button>`).join('') : '';
   for (const b of n.querySelectorAll('.seeds button')) b.onclick = e => { e.stopPropagation(); G.seed = b.dataset.q; sel = 4; pick(); };

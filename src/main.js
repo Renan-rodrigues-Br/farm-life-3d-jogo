@@ -1,7 +1,7 @@
 // FARM LIFE 3D: inicialização, laço principal e ligação entre os sistemas.
 import * as THREE from 'three';
 import { G, on, emit, LOTS, MARKET, clamp, cellX, cellZ, damp, money } from './core.js';
-G.wetness = { value: 0 }; G.hour = 7.2; G.day = 1; G.water = 40; G.px = 0; G.pz = 23.5; G.py = 0; G.fx = 0; G.fz = 10;
+G.wetness = { value: 0 }; G.hour = 7.2; G.day = 1; G.water = 40; G.gear = { agua: 0, saco: 0 }; G.px = 0; G.pz = 23.5; G.py = 0; G.fx = 0; G.fz = 10;
 import { loadAssets, makeThumbs, model, MAT, parts, instanced } from './assets.js';
 import { initPhysics, stepPhysics, fixedBox, world } from './physics.js';
 import { initTerrain, updateTerrain, height, riverZ, loadTerrain } from './terrain.js';
@@ -12,9 +12,10 @@ import { initAnimals, updateAnimals, simAnimals, loadBirds } from './animals.js'
 import { initEffects, updateEffects } from './effects.js';
 import { initVehicle, updateVehicle, V, enter, exit, vpos, mountImpl, loadVehicle, storeAll, toggleAttach, toggleDown, SPAWN, setPose } from './vehicle.js';
 import { player, initPlayer, updatePlayer, warp, selectTool, curTool } from './player.js';
-import { cam, updateCamera, enterBuildCam, groundAt, setYaw, focus } from './camera.js';
+import { cam, updateCamera, enterBuildCam, groundAt, setYaw, focus, camYaw } from './camera.js';
 import { input, initInput, pollInput, endFrame } from './input.js';
-import { inv, fri, take, ITEMS } from './inventory.js';
+import { initMarkers, updateMarkers } from './markers.js';
+import { inv, fri, take, ITEMS, waterCap } from './inventory.js';
 import { updateWheel, initWheel } from './wheel.js';
 import { updateSupply, askFeed, reply } from './supply.js';
 import { eco, newDay, refuel, buyLot, buyTractor } from './economy.js';
@@ -69,7 +70,7 @@ function interactions() {
   const ra = rideAction(x, z), pa = petAction(x, z); if (ra) c.push(ra); if (pa) c.push(pa); const b = interactBuildings(x, z); if (b) c.push(b); const p = vpos(), d = Math.hypot(p.x - x, p.z - z); if (d < 2.9) c.push(V.owned ? { d: d - 1.6, label: 'Dirigir trator', act: enter } : { d: d - 1.6, label: `Comprar trator usado (${money(V.price)})`, act: () => { if (eco.spend(V.price)) { buyTractor(); emit('save'); } } });
   const mz = z - (MARKET.z - 3.4), mxd = Math.abs(x - MARKET.x); if (mxd < 6 && mz > -3 && mz < 1.6) c.push({ d: .5, label: 'Comprar e vender com Dona Neusa', act: () => UI.openPanel('market') });
   for (const l of LOTS) if (!l.owned) { const q = Math.hypot(x - l.sign[0], z - l.sign[1]); if (q < 3) c.push({ d: q - 1, label: `${l.name}: ver terreno`, act: () => { G.lotSel = l; UI.openPanel('lot'); } }); }
-  if (G.water < 40 && Math.abs(z - riverZ(x)) < 26 && height(x, z) < -.3) c.push({ d: 1.2, label: 'Encher regador no rio', act: () => { G.water = 40; sfx('water'); emit('inv'); } }); return c.sort((a, b) => a.d - b.d)[0] || null;
+  if (G.water < waterCap() && Math.abs(z - riverZ(x)) < 26 && height(x, z) < -.3) c.push({ d: 1.2, label: 'Encher regador no rio', act: () => { G.water = waterCap(); sfx('water'); emit('inv'); } }); return c.sort((a, b) => a.d - b.d)[0] || null;
 }
 on('act', () => { if (G.mode === 'play' && cur?.act) { cur.act(); } });
 on('key', k => {
@@ -91,27 +92,30 @@ on('hired', b => { if (b) emit('toast', { t: 'Trabalhador contratado: ele termin
 
 let lastT = 0, fpsT = 0, fpsN = 0, menuA = 0;
 function frame(t) { requestAnimationFrame(frame); if (G.manual) return; const dt = Math.min(.05, (t - lastT) / 1000 || .016); lastT = t; tick(dt); renderFrame(scene, cam); if (G.mode === 'play' && G.opts.quality === 'auto' && !G.low && !document.hidden) { fpsT += dt; if (++fpsN >= 150) { if (fpsN / fpsT < 34) { G.autoLow = true; G.setQuality(); } fpsT = fpsN = 0; } } }
+// toque numa opção dentro de casa: o fazendeiro vai até lá e então faz
+let dest = null; G.goTo = (b, x, z, f) => { const c = Math.cos(b.ry), s = Math.sin(b.ry); dest = { x: b.x + x * c + z * s, z: b.z - x * s + z * c, f, t: 0 }; };
+function walkTo(dt) { if (!dest) return; if (G.mode !== 'play' || Math.hypot(input.x, input.z) > .2) { dest = null; return; } const dx = dest.x - G.px, dz = dest.z - G.pz, l = Math.hypot(dx, dz); if (l < .35 || (dest.t += dt) > 2.2) { const f = dest.f; dest = null; input.x = input.z = 0; f(); return; } const y = camYaw(), c = Math.cos(y), s = Math.sin(y), k = Math.min(1, l * 1.2) / l; input.x = (dx * c - dz * s) * k; input.z = (dx * s + dz * c) * k; }
 export function tick(dt) {
-  pollInput(); updateWheel(); if (G.wheel) dt *= .15; const pause = G.mode === 'panel' && ['menu', 'reset'].includes(document.querySelector('#panel h2')?.textContent === 'Pausa' ? 'menu' : ''); const live = G.mode !== 'menu' && !pause && G.mode !== 'sleep'; if (!pause) G.time += dt;
+  pollInput(); walkTo(dt); updateWheel(); if (G.wheel) dt *= .15; const pause = G.mode === 'panel' && ['menu', 'reset'].includes(document.querySelector('#panel h2')?.textContent === 'Pausa' ? 'menu' : ''); const live = G.mode !== 'menu' && !pause && G.mode !== 'sleep'; if (!pause) G.time += dt;
   if (live) { stepPhysics(dt); updatePlayer(dt); updateVehicle(dt); updateFarming(dt); updateAnimals(dt); updateConstruction(dt); updateOrchard(dt); updateStaff(dt); updateSupply(dt); updateLivestock(dt); updateFamily(dt); updateVisitors(dt); updateTraffic(dt); updateProgression(); updateSave(dt); }
   if (G.mode === 'play') updateVitals(dt); updateInside(dt);
   if (G.mode === 'play') { cur = interactions(); UI.setPrompt(G.eating || G.cooking ? null : cur); G.holding = null; if (cur?.hold && input.act) { G.holding = cur.at || cur.b || {}; G.holdAnim = cur.anim || 'hammer'; cur.hold(dt); } } else { cur = null; G.holding = null; UI.setPrompt(null); }
   if (G.mode === 'build') { if (input.tap) { const g = groundAt(input.tap[0], input.tap[1]); if (g) { if (build.ghost) { moveGhost(...g); if (input.tap[3] !== 'touch' && input.tap[2] === 0) confirmGhost(); } else pick(...g); } } else if (build.ghost && input.hover && !input.touch) { const g = groundAt(...input.hover); if (g) moveGhost(...g); } }
   if (G.mode === 'menu') { menuA += dt * .045; const a = .75 + Math.sin(menuA) * .35; cam.position.set(-6 + Math.sin(a) * 19, 6.4, 8 + Math.cos(a) * 19); cam.lookAt(-7, 2.6, 2); } else updateCamera(dt);
   G.fx = G.mode === 'build' ? focus.x : G.mode === 'menu' ? -5 : G.px; G.fz = G.mode === 'build' ? focus.z : G.mode === 'menu' ? 4 : G.pz;
-  updateSky(dt, cam.position, live); updateGrass(dt, G.mode === 'play' || G.mode === 'panel' ? G.px : G.fx, G.mode === 'play' || G.mode === 'panel' ? G.pz : G.fz); updateVegetation(dt, { x: G.fx, z: G.fz }); updateTerrain(dt); updateEffects(dt, cam.position, W.rain); if (rotor) rotor.rotation.z -= dt * (1 + W.rain * 4);
+  updateMarkers(dt); updateSky(dt, cam.position, live); updateGrass(dt, G.mode === 'play' || G.mode === 'panel' ? G.px : G.fx, G.mode === 'play' || G.mode === 'panel' ? G.pz : G.fz); updateVegetation(dt, { x: G.fx, z: G.fz }); updateTerrain(dt); updateEffects(dt, cam.position, W.rain); if (rotor) rotor.rotation.z -= dt * (1 + W.rain * 4);
   if (G.mode !== 'menu') UI.updateUI(dt); const ry = riverZ(G.px); updateAudio(dt, { motor: live && V.driving ? 'tractor' : live && G.mode === 'play' ? G.motor : null, on: true, rpm: V.rpm, rain: W.rain, storm: W.rain, river: Math.abs(G.pz - ry), night: G.hour > 19 || G.hour < 5.5 }); endFrame();
 }
 function begin(sv) {
   LOTS.forEach((l, i) => { l.owned = sv ? sv.lots[i] : i === 0; }); for (const l of LOTS) if (l.owned && l.id) emit('lot', l);
-  if (sv) { loadTerrain(sv.H); startVegetation(sv.veg); eco.money = sv.money; eco.earned = sv.earned; eco.k = sv.k; eco.orders = sv.orders; delete sv.prog.add; Object.assign(prog, sv.prog); Object.assign(inv, sv.inv); if (sv.fri) Object.assign(fri, sv.fri); G.water = sv.water; G.hour = sv.hour; G.day = sv.day; Object.assign(player.owned, sv.owned); player.slot = sv.slot; G.hands = sv.slot < 0; for (const b of sv.build) { const o = addBuilding(b.type, b.x, b.z, b.ry, b.stage, b); if (b.type === 'galinheiro' && o.done) loadBirds(o); if (def(o).pen && o.done) loadPen(o); } loadFarming(sv.farm); loadVehicle(sv.veh); setWeather(sv.weather); warp(sv.px, sv.pz, sv.py); loadVit(sv.vit); if (!sv.vit) inv.pao += 3; loadStaff(sv.staff); loadPets(sv.pets); loadFam(sv.fam); G.seed = sv.seed || 'milho'; G.reTool(); }
+  if (sv) { loadTerrain(sv.H); startVegetation(sv.veg); eco.money = sv.money; eco.earned = sv.earned; eco.k = sv.k; eco.orders = sv.orders; delete sv.prog.add; Object.assign(prog, sv.prog); Object.assign(inv, sv.inv); if (sv.fri) Object.assign(fri, sv.fri); G.water = sv.water; Object.assign(G.gear, sv.gear); G.hour = sv.hour; G.day = sv.day; Object.assign(player.owned, sv.owned); player.slot = sv.slot; G.hands = sv.slot < 0; for (const b of sv.build) { const o = addBuilding(b.type, b.x, b.z, b.ry, b.stage, b); if (b.type === 'galinheiro' && o.done) loadBirds(o); if (def(o).pen && o.done) loadPen(o); } loadFarming(sv.farm); loadVehicle(sv.veh); setWeather(sv.weather); warp(sv.px, sv.pz, sv.py); loadVit(sv.vit); if (!sv.vit) inv.pao += 3; loadStaff(sv.staff); loadPets(sv.pets); loadFam(sv.fam); G.seed = sv.seed || 'milho'; G.reTool(); }
   else { startVegetation(null); inv.pao = 3; addBuilding('casa_velha', -9, 2, 0, 5); addBuilding('poco', 1, 3, .4, 5); addBuilding('carroca', -3.2, 10.6, .5, 1); newDay(); }
 }
 async function boot() {
   const pr = v => { $('#load i').style.width = v * 100 + '%'; }; await PF.initPlatform();
   R = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: true, powerPreference: 'high-performance', alpha: true }); R.outputEncoding = THREE.sRGBEncoding; R.toneMapping = THREE.CustomToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; G.R = R; G.scene = scene; G.cam = cam; G.frame = () => renderFrame(scene, cam); initPost(R);
   const sv = await readSave(); if (sv?.opts) Object.assign(G.opts, sv.opts); G.setQuality(); await Promise.all([loadAssets(p => pr(p * .8)), initPhysics(), document.fonts?.load?.('800 40px "Baloo 2"').catch(() => {})]);
-  makeThumbs(R); R.setClearColor(0, 1); pr(.86); initSky(scene); initTerrain(scene); initEffects(scene); initVegetation(scene); initGrass(scene); initFarming(scene); initConstruction(scene); initAnimals(scene); initSurvival(scene); initEating(scene); initStaff(scene); initLivestock(scene); initFamily(scene); initVisitors(scene); initTraffic(scene); initVehicle(scene); initPlayer(scene); scenery(); begin(sv); pr(.94);
+  makeThumbs(R); R.setClearColor(0, 1); pr(.86); initSky(scene); initTerrain(scene); initEffects(scene); initVegetation(scene); initGrass(scene); initFarming(scene); initMarkers(scene); initConstruction(scene); initAnimals(scene); initSurvival(scene); initEating(scene); initStaff(scene); initLivestock(scene); initFamily(scene); initVisitors(scene); initTraffic(scene); initVehicle(scene); initPlayer(scene); scenery(); begin(sv); pr(.94);
   { const s = new THREE.Scene(); const g = new THREE.Mesh(new THREE.SphereGeometry(50, 16, 12), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 d;void main(){vec3 v=normalize(d);vec3 c=v.y>0.?mix(vec3(.85,.92,.95),vec3(.2,.42,.75),pow(max(v.y,0.),.6)):vec3(.2,.2,.1);c+=vec3(5.,4.4,3.4)*pow(max(dot(v,normalize(vec3(.4,.7,.3))),0.),60.);gl_FragColor=vec4(c,1.);\n#include <encodings_fragment>\n}' })); s.add(g); const p = new THREE.PMREMGenerator(R), e = p.fromScene(s).texture; MAT.metal.envMap = MAT.glass.envMap = e; MAT.metal.needsUpdate = MAT.glass.needsUpdate = true; p.dispose(); }
   initInput($('#c')); UI.initTouch(); initWheel(); initSave(); initProgression(); UI.initUI(); resize(); addEventListener('resize', resize); emit('mode'); updateSky(.016, cam.position, false); R.compile(scene, cam); pr(1); PF.loaded();
   document.body.classList.add('ready'); $('#play').textContent = sv ? 'Continuar' : 'Começar'; $('#play').hidden = false; $('#new').hidden = !sv; if (sv) $('#info').textContent = `Dia ${sv.day}, ${money(sv.money)}`;

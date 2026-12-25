@@ -6,7 +6,7 @@ import { height, paintCell, flattenRect } from './terrain.js';
 import { veg, setBare, items } from './vegetation.js';
 import { soil, crops, blocked, untill, water } from './farming.js';
 import { fixedBox, fixedRamp, fixedCyl, drop } from './physics.js';
-import { inv, take, give } from './inventory.js';
+import { inv, take, give, waterCap } from './inventory.js';
 import * as FX from './effects.js';
 import { sfx } from './audio.js';
 
@@ -141,7 +141,7 @@ export function interactBuildings(x, z) {
     const D = def(b), dx = x - b.x, dz = z - b.z, u = Math.abs(dx * Math.cos(b.ry) - dz * Math.sin(b.ry)) - D.w / 2, v = Math.abs(dx * Math.sin(b.ry) + dz * Math.cos(b.ry)) - D.d / 2, d = Math.max(u, v); if (d > (D.orchard ? 1.2 : b.data.up ? 2.8 : 1.7)) continue; let o = null; const lx = dx * Math.cos(b.ry) - dz * Math.sin(b.ry), lz = dx * Math.sin(b.ry) + dz * Math.cos(b.ry);
     if (!b.done && D.orchard) o = b.paid ? { label: `Plantar ${D.name.toLowerCase()} (segure)`, hold: dt => work(b, dt), prog: b.prog } : { label: `Comprar muda de ${D.name.toLowerCase()}`, cost: need(b), act: () => deliver(b) }; else if (!b.done) { const s = need(b); o = b.hired ? { label: `${D.name}: trabalhador na etapa ${s.name.toLowerCase()}`, info: true } : b.paid ? { label: `Construir ${s.name.toLowerCase()} (segure)`, hold: dt => work(b, dt), anim: 'hammer', prog: b.prog } : { label: `Entregar materiais: ${s.name.toLowerCase()}`, cost: s, act: () => deliver(b) }; }
     else if (b.type === 'carroca') o = { label: 'Retirar a carroça (segure)', far: 1.3, prog: (b._rm || 0) / 1.2, hold: dt => { b._rm = (b._rm || 0) + dt; if ((hamT -= dt) < 0) { hamT = .34; sfx('hammer'); } if (b._rm > 1.2) demolish(b); } };
-    else if (b.type === 'poco') o = { label: 'Encher regador', act: () => { G.water = 40; sfx('water'); emit('inv'); emit('toast', { t: 'Regador cheio' }); }, skip: G.water >= 40 };
+    else if (b.type === 'poco') o = { label: 'Encher regador', act: () => { G.water = waterCap(); sfx('water'); emit('inv'); emit('toast', { t: 'Regador cheio' }); }, skip: G.water >= waterCap() };
     else if (D.room) o = G.roomAction(b, lx, lz);
     else if (D.orchard) o = G.orchardAction(b); else if (D.pen) o = G.penAction(b, lx, lz);
     else if (b.type === 'celeiro') o = b === G.inside ? { label: G.vehicle.owned ? 'Garagem e estoque' : 'Ver estoque', far: 1.1, act: () => emit('open', G.vehicle.owned ? 'garagem' : 'inv') } : null;
