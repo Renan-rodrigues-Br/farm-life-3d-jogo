@@ -1,0 +1,71 @@
+// AnimalSystem: galinhas com fome, sede, bem-estar, ovos, pintinhos e capacidade do abrigo.
+import * as THREE from 'three';
+import { G, emit, on, clamp, angDiff, damp } from './core.js';
+import { model, MAT } from './assets.js';
+import { height } from './terrain.js';
+import { inv, take, give } from './inventory.js';
+import { list, def } from './construction.js';
+import { sfx } from './audio.js';
+import * as FX from './effects.js';
+export const PRICE = 65, cap = b => def(b).cap; let scene, seq = 0; const NAMES = ['Pipoca', 'Farofa', 'Canjica', 'Jurema', 'Pitanga', 'Cocada', 'Polenta', 'Paçoca', 'Rapadura', 'Fubá', 'Quirera', 'Jabuticaba'];
+const tint = {}; const mats = c => tint[c] ||= (() => { const m = MAT.matte.clone(); m.color.set(c); return m; })();
+export const initAnimals = s => { scene = s; };
+const toWorld = (b, x, z) => { const c = Math.cos(b.ry), s = Math.sin(b.ry); return [b.x + x * c + z * s, b.z - x * s + z * c]; };
+const spot = b => { const f = def(b).fence; if (f < 3) { const a = Math.random() * 6.28, r = Math.random() * 1.7; return [clamp(Math.cos(a) * r, -2.2, 2.2), 1.15 + Math.sin(a) * .95 * Math.min(r, 1.3)]; } return [(Math.random() - .5) * 2 * (f - .5), .35 + Math.random() * (f - .8)]; };
+function view(b, h) {
+  const o = model('galinha'); h._o = o; h._p = {}; o.traverse(n => { h._p[n.name.split('_')[0]] ||= n; if (n.isMesh && n.material === MAT.matte) n.material = mats(h.c); }); h._x ??= spot(b); h._t = spot(b); h._st = 'idle'; h._w = Math.random() * 3; h._a = 0; h._ry = Math.random() * 6; scene.add(o);
+}
+export function addBird(b, o) { b.data.birds ||= []; const h = { id: ++seq, name: NAMES[Math.random() * NAMES.length | 0], c: ['#ffffff', '#d99a5b', '#8f6a4e', '#f0cf9a'][Math.random() * 4 | 0], food: 80, water: 80, mood: 70, egg: Math.random() * .4, age: 1, ...o }; b.data.birds.push(h); view(b, h); return h; }
+export const coopWithRoom = () => list.find(b => b.type === 'galinheiro' && b.done && (b.data.birds?.length || 0) < cap(b));
+export const birds = () => list.reduce((n, b) => n + (b.data.birds?.length || 0), 0);
+export function sellBird(b, h) { b.data.birds.splice(b.data.birds.indexOf(h), 1); scene.remove(h._o); if (h._tag) scene.remove(h._tag); G.eco.earn(Math.round(PRICE * (h.age >= 1 ? .8 : .4) * (.5 + h.mood / 200))); sfx('cluck'); }
+const ini = b => { b.data.feed ??= 0; b.data.drink ??= 40; b.data.eggs ||= []; b.data.birds ||= []; b._eg ||= []; };
+on('moved', b => { if (b.type === 'galinheiro') loadBirds(b); });
+on('unbuild', b => { (b.data.birds || []).forEach(h => { h._o && scene.remove(h._o); if (h._tag) { scene.remove(h._tag); h._tag = null; } }); (b._eg || []).forEach(o => scene.remove(o)); });
+export function loadBirds(b) { ini(b); for (const h of b.data.birds) { h._o && scene.remove(h._o); seq = Math.max(seq, h.id); h._x = null; view(b, h); } }
+G.coopAction = b => {
+  ini(b); if (Math.abs(G.px - b.x) < def(b).fence + 1.4) { let q = null, m = 1.15; for (const h of b.data.birds) { if (h._in) continue; const [x, z] = toWorld(b, ...h._x), d = Math.hypot(x - G.px, z - G.pz); if (d < m) { m = d; q = h; } }
+    if (q && !b.data.eggs.length && (q.pet !== G.day || (q.food < 60 && inv.milho > 0))) { const h = q, f = h.food < 60 && inv.milho > 0; return { label: f ? `Dar milho na mão: ${h.name}` : `Fazer carinho: ${h.name}`, act: () => { h._st = 'peck'; h._w = 2; if (f) { take('milho', 1); h.food = Math.min(100, h.food + 40); sfx('sow'); emit('feed'); } else { h.pet = G.day; h.mood = Math.min(100, h.mood + 18); h.egg += .25; G.prog.add(2); } h._love = 1.8; sfx('cluck'); } }; } } const n = b.data.eggs.length, d = b.data;
+  if (n) return { label: `Recolher ${n} ${n > 1 ? 'ovos' : 'ovo'}`, act: () => { const g = give('ovo', n, [b.x, b.z]); d.eggs.splice(0, g); sfx('pop'); emit('egg', g); } };
+  if (d.feed < 60 && inv.milho > 0 && d.birds.length) return { label: 'Pôr milho no cocho', act: () => { const k = Math.min(6, inv.milho); take('milho', k); d.feed = Math.min(100, d.feed + k * 14); sfx('sow'); emit('feed'); } };
+  if (d.drink < 60 && G.water > 3 && d.birds.length) return { label: 'Encher bebedouro', act: () => { G.water = Math.max(0, G.water - 8); d.drink = 100; sfx('water'); emit('inv'); } };
+  return { label: d.birds.length ? 'Cuidar das galinhas' : 'Galinheiro vazio: compre no mercado', act: () => { G.coopSel = b; emit('open', 'coop'); } };
+};
+const UP = 1 / 480;
+/** sem comida ou água o animal enfraquece devagar (cerca de 2 dias e meio de jogo) e só então morre; comendo, ele se recupera */
+export const DIE = 1500; export function starve(b, h, dt) {
+  const bad = h.food <= 0 || h.water <= 0; h.sick = clamp((h.sick || 0) + (bad ? dt / DIE : -dt / 240), 0, 1); const what = h.food <= 0 && h.water <= 0 ? 'comida e água' : h.food <= 0 ? 'comida' : 'água';
+  if (!h.sick) h.w1 = h.w2 = 0; if (bad && h.sick > .05 && !h.w1) { h.w1 = 1; sfx('error'); emit('toast', { t: `${h.name} está enfraquecendo sem ${what}`, kind: 'warn' }); } if (bad && h.sick > .65 && !h.w2) { h.w2 = 1; sfx('error'); emit('toast', { t: `${h.name} pode morrer! Leve ${what} logo.`, kind: 'warn' }); }
+  if (h.sick >= 1) { const A = b.data.birds?.includes(h) ? b.data.birds : b.data.an; if (h === G.mount) G.dismount(); A.splice(A.indexOf(h), 1); h._o && scene.remove(h._o); if (h._tag) scene.remove(h._tag); emit('toast', { t: `${h.name} morreu de fome ou sede`, kind: 'warn' }); emit('died'); emit('save'); }
+}
+export const slaughter = (b, h) => { b.data.birds.splice(b.data.birds.indexOf(h), 1); scene.remove(h._o); if (h._tag) scene.remove(h._tag); give('frango', 2, [b.x, b.z]); sfx('chop'); emit('save'); };
+/** lógica de vida, também usada ao dormir (dt grande em passos) */
+export function simAnimals(dt) {
+  for (const b of list) {
+    if (b.type !== 'galinheiro' || !b.done) continue; ini(b); const d = b.data; if (G.weather.rain > .3) d.drink = Math.min(100, d.drink + dt * .5);
+    for (const h of [...d.birds]) {
+      h.food = Math.max(0, h.food - dt * UP * 95); h.water = Math.max(0, h.water - dt * UP * 110);
+      if (h.food < 65 && d.feed > 0) { const q = Math.min(d.feed, 7, dt * 4); d.feed -= q * (G.petSave?.() || 1); h.food = Math.min(100, h.food + q * 4.5); } if (h.water < 65 && d.drink > 0) { const q = Math.min(d.drink, 5, dt * 4); d.drink -= q; h.water = Math.min(100, h.water + q * 7); }
+      const good = h.food > 25 && h.water > 25; h.mood = clamp(h.mood + dt * (good ? .09 : -.16), 0, 100); starve(b, h, dt); if (h.age < 1) h.age = Math.min(1, h.age + dt / 420 * (good ? 1 : .3));
+      if (h.age >= 1 && good) { h.egg += dt / 150 * (G.petBoost?.() || 1) * (.4 + h.mood / 125); if (h.egg >= 1) { h.egg = 0; if (d.eggs.length < 24 + 10 * ((d.lvl || 1) - 1)) { d.eggs.push(spot(b)); emit('laid'); } } }
+    }
+    const ok = d.birds.filter(h => h.age >= 1 && h.mood > 72).length; if (ok >= 2 && d.birds.length < cap(b)) { d.hatch = (d.hatch || 0) + dt / 620; if (d.hatch >= 1) { d.hatch = 0; const h = addBird(b, { age: .05, mood: 80 }); emit('toast', { t: `Nasceu um pintinho: ${h.name}` }); emit('hatch'); } }
+  }
+}
+export function updateAnimals(dt) {
+  simAnimals(dt); const night = G.hour > 19.3 || G.hour < 5.4;
+  for (const b of list) {
+    if (b.type !== 'galinheiro' || !b.done) continue; ini(b); const M = [0, 0]; { const dx = G.px - b.x, dz = G.pz - b.z, c = Math.cos(b.ry), s = Math.sin(b.ry); M[0] = dx * c - dz * s; M[1] = dx * s + dz * c; }
+    while (b._eg.length < b.data.eggs.length) { const o = model('ovo'); o.scale.setScalar(1.5); const [x, z] = toWorld(b, ...b.data.eggs[b._eg.length]); o.position.set(x, height(x, z), z); o.rotation.z = 1.1; scene.add(o); b._eg.push(o); if (b._eg.length > 60) break; } while (b._eg.length > b.data.eggs.length) scene.remove(b._eg.pop());
+    const far = Math.hypot(b.x - G.px, b.z - G.pz) > 70; const near = Math.hypot(b.x - G.px, b.z - G.pz) < 14;
+    for (const h of b.data.birds) {
+      const o = h._o; if (!o) continue; o.visible = !far && !(night && h._in); if (h._tag && (far || (night && h._in))) h._tag.visible = false; if (far) continue; h._w -= dt; let mv = 0;
+      if (night) { if (!h._in) { h._t = Math.hypot(h._x[0] + .45, h._x[1] - 1.3) < .35 || h._ramp ? (h._ramp = true, [-.45, -.3]) : [-.45, 1.3]; h._st = 'walk'; if (h._ramp && h._x[1] < -.1) h._in = true; } } else if (h._in) { h._in = h._ramp = false; h._x = [-.45, .4]; h._t = spot(b); h._st = 'walk'; }
+      if (h._st === 'walk') { const dx = h._t[0] - h._x[0], dz = h._t[1] - h._x[1], l = Math.hypot(dx, dz); if (l < .08 && !night) { h._st = Math.random() < .65 ? 'peck' : 'idle'; h._w = 1 + Math.random() * 3; } else if (l > .01) { const v = Math.min(l, dt * (night ? .9 : .55) * (h.age < 1 ? 1.2 : 1)); h._x[0] += dx / l * v; h._x[1] += dz / l * v; mv = 1; h._ry += angDiff(h._ry, Math.atan2(dx, dz)) * Math.min(1, dt * 8); } }
+      else if (h._w < 0) { h._st = 'walk'; h._t = Math.random() < .25 ? [1.2 + Math.random(), .75] : Math.random() < .2 ? [-1.5, .9] : spot(b); if (near && Math.random() < .3) sfx('cluck', .5); }
+      if (!night && !G.vehicle.driving) { const ex = h._x[0] - M[0], ez = h._x[1] - M[1], e = Math.hypot(ex, ez) || .01; if (e < .5) { const F = def(b).fence - .3; h._x[0] = clamp(h._x[0] + ex / e * dt * 2.2, -F, F); h._x[1] = clamp(h._x[1] + ez / e * dt * 2.2, .3, F); mv = 1; } else if (G.player.speed < 3 && e < 4.5 && h.food < 60 && inv.milho > 0 && Math.abs(M[0]) < def(b).fence && Math.abs(M[1]) < def(b).fence) { h._t = [M[0] + ex / e * .7, Math.max(.4, M[1] + ez / e * .7)]; h._st = 'walk'; } } if (h._love > 0) h._love -= dt; G.tag?.(h, .7, near);
+      const [x, z] = toWorld(b, h._x[0], h._x[1]); const ramp = Math.abs(h._x[0] + .45) < .35 && h._x[1] < 1.25 ? clamp((1.25 - h._x[1]) / 1.5, 0, 1) * .75 : 0; o.position.set(x, height(x, z) + ramp, z); o.rotation.y = h._ry + b.ry; o.scale.setScalar(1.35 * (.4 + .6 * h.age)); h._a += dt * 13;
+      const p = h._p, w = Math.sin(h._a) * mv; p.pernaE.rotation.x = w * .7; p.pernaD.rotation.x = -w * .7; const pk = h._st === 'peck' ? Math.max(0, Math.sin(h._a * .55)) : 0; p.corpo.rotation.x = damp(p.corpo.rotation.x, pk * .5, 14, dt); p.cabeca.rotation.x = pk * 1.1; p.cabeca.position.z = p.cabeca.userData.z ??= p.cabeca.position.z; p.cabeca.position.z += mv * Math.sin(h._a * 2) * .018; const fl = mv && h.mood > 85 ? Math.abs(w) * .25 : 0; p.asaE.rotation.z = fl; p.asaD.rotation.z = -fl;
+    }
+  }
+}

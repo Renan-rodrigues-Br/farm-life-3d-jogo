@@ -1,0 +1,140 @@
+// TerrainSystem: relevo, solo pintável (arado, molhado, estrada, pneus), rio e montanhas.
+import * as THREE from 'three';
+import { G, HALF, N, clamp, lerp, smooth, noise, fbm, cell, LOTS, MARKET, lotAt } from './core.js';
+import { setGround } from './physics.js';
+
+const V = N + 1, M = 480; export const H = new Float32Array(V * V);
+export const riverZ = x => -64 + 8 * Math.sin(x * .025); const riverW = x => 6 + 15 * Math.exp(-(((x - 45) / 26) ** 2));
+const lotEdge = (x, z) => { let d = 99; for (const l of LOTS) d = Math.min(d, Math.max(l.x0 - x, x - l.x1, l.z0 - z, z - l.z1)); return d; };
+export function baseHeight(x, z) {
+  const e = Math.max(Math.abs(x), Math.abs(z)), ld = lotEdge(x, z);
+  let h = .1 + fbm(x * .035 + 40, z * .035 + 12) * 1.3;
+  h = lerp(.25 + (noise(x * .16 + 5, z * .16) - .5) * .62 + (noise(x * .05, z * .05 + 3) - .5) * .4, h, smooth(0, 7, ld));
+  h += smooth(86, 135, e) * 15 * (.35 + fbm(x * .02, z * .02)) + smooth(130, 330, e) * 75 * Math.pow(fbm(x * .008 + 3, z * .008), 1.3);
+  h = lerp(h, .2, (1 - smooth(4.5, 9, Math.abs(z - 36.5))) * (1 - smooth(84, 112, Math.abs(x))));                                         // estrada
+  h = lerp(h, .2, (1 - smooth(17, 25, Math.abs(x - 17))) * (1 - smooth(9, 14, Math.abs(z - 49))));  // pátio do mercado
+  for (const l of LOTS) if (z > 20 && z < 38) h = lerp(h, .2, (1 - smooth(2.5, 5, Math.abs(x - l.gateX))) * smooth(20, 25, z));
+  const rd = Math.abs(z - riverZ(x)) - riverW(x); return lerp(-2.2, h, smooth(-3.5, 5, rd));
+}
+export function height(x, z) {
+  if (Math.abs(x) > HALF || Math.abs(z) > HALF) return baseHeight(x, z);
+  const u = clamp(x + HALF, 0, N - .001), v = clamp(z + HALF, 0, N - .001), i = u | 0, j = v | 0, a = u - i, b = v - j, k = i + j * V;
+  return lerp(lerp(H[k], H[k + 1], a), lerp(H[k + V], H[k + V + 1], a), b);
+}
+
+// máscara: R arado, G molhado, B terra/estrada, A gasto (pneus, pisoteio)
+const mask = new Uint8Array(M * M * 4); let maskT, maskDirty = true, maskWait = 0;
+export function paint(x, z, r, ch, val, add) {
+  const u = (x + HALF) * 2, v = (z + HALF) * 2, R = r * 2;
+  for (let j = Math.max(0, Math.ceil(v - R - .5)); j <= Math.min(M - 1, v + R - .5); j++) for (let i = Math.max(0, Math.ceil(u - R - .5)); i <= Math.min(M - 1, u + R - .5); i++) {
+    if ((i + .5 - u) ** 2 + (j + .5 - v) ** 2 > R * R) continue; const k = (i + j * M) * 4 + ch; mask[k] = add ? Math.min(val, mask[k] + add) : val;
+  }
+  maskDirty = true;
+}
+export function paintCell(c, ch, val) { const i = (c % N) * 2, j = Math.floor(c / N) * 2; for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) mask[(i + a + (j + b) * M) * 4 + ch] = val; maskDirty = true; }
+export const maskAt = (x, z, ch) => { const i = clamp((x + HALF) * 2 | 0, 0, M - 1), j = clamp((z + HALF) * 2 | 0, 0, M - 1); return mask[(i + j * M) * 4 + ch]; };
+
+function tex(draw, s = 512) { const c = document.createElement('canvas'); c.width = c.height = s; draw(c.getContext('2d'), s); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.encoding = THREE.sRGBEncoding; return t; }
+const R = Math.random;
+const grassTex = () => tex((x, s) => {
+  x.fillStyle = '#5f9430'; x.fillRect(0, 0, s, s);
+  for (let i = 0; i < 15000; i++) { const px = R() * s, py = R() * s, a = R() * 6.28, l = 5 + R() * 11, g = R(); x.strokeStyle = `rgba(${52 + g * 88},${104 + g * 84},${26 + g * 40},.5)`; x.lineWidth = 1 + R() * 1.6; for (const ox of [0, px > s - 16 ? -s : 0]) for (const oy of [0, py > s - 16 ? -s : 0]) { x.beginPath(); x.moveTo(px + ox, py + oy); x.lineTo(px + ox + Math.cos(a) * l, py + oy + Math.sin(a) * l); x.stroke(); } }
+});
+const dirtTex = () => tex((x, s) => {
+  x.fillStyle = '#a8693f'; x.fillRect(0, 0, s, s);
+  for (let i = 0; i < 9000; i++) { const g = R(); x.fillStyle = `rgba(${118 + g * 88},${70 + g * 72},${42 + g * 54},.35)`; x.beginPath(); x.ellipse(R() * s, R() * s, 1 + R() * 5, 1 + R() * 3, R() * 3, 0, 7); x.fill(); }
+  for (let i = 0; i < 260; i++) { const g = 150 + R() * 60, px = R() * s, py = R() * s, r = 1.5 + R() * 3; x.fillStyle = 'rgba(60,35,20,.45)'; x.beginPath(); x.arc(px + 1, py + 1.5, r, 0, 7); x.fill(); x.fillStyle = `rgb(${g},${g * .9},${g * .76})`; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); }
+});
+export const ground = {}; let mat, tH; const chunks = [], CH = 30, C = N / CH;
+function material() {
+  maskT = new THREE.DataTexture(mask, M, M, THREE.RGBAFormat); maskT.magFilter = maskT.minFilter = THREE.LinearFilter; maskT.needsUpdate = true; ground.tM = maskT; tH = ground.tH = new THREE.DataTexture(H, V, V, THREE.RedFormat, THREE.FloatType); tH.needsUpdate = true;
+  mat = new THREE.MeshStandardMaterial({ roughness: .97 });
+  const g = grassTex(), d = dirtTex();
+  mat.onBeforeCompile = s => {
+    Object.assign(s.uniforms, { tG: { value: g }, tD: { value: d }, tM: { value: maskT }, uRain: G.wetness });
+    s.vertexShader = 'varying vec3 vW;varying float vNy;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(position,1.)).xyz; vNy=normal.y;');
+    s.fragmentShader = `varying vec3 vW;varying float vNy;uniform sampler2D tG,tD,tM;uniform float uRain;
+      float h2(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);} float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
+      vec3 lin(vec3 c){return pow(c,vec3(2.2));} float wetG=0.;\n` + s.fragmentShader.replace('#include <map_fragment>', `
+      vec2 p=vW.xz; vec4 m=texture2D(tM,(p+${HALF}.)/${N}.); if(max(abs(p.x),abs(p.y))>${HALF - .5}) m=vec4(0.);
+      float big=n2(p*.045)*.6+n2(p*.17)*.4, det=n2(p*2.3);
+      vec3 gr=lin(texture2D(tG,p*.23).rgb)*.6+lin(texture2D(tG,p.yx*.061).rgb)*.5;
+      gr*=mix(vec3(.72,.86,.55),vec3(1.28,1.13,.8),big);
+      vec3 di=lin(texture2D(tD,p*.21).rgb)*(.75+.5*big);
+      vec3 rock=vec3(.27,.25,.22)*(.7+.6*n2(p*.4));
+      float hi=smoothstep(26.,60.,vW.y+n2(p*.05)*12.); vec3 col=mix(gr,mix(gr*vec3(.7,.85,.8),rock,.55),hi);
+      col=mix(col,rock,smoothstep(.86,.7,vNy));
+      float shore=smoothstep(-.2,-.5,vW.y+det*.12); col=mix(col,vec3(.52,.42,.26)*(.8+.3*det),shore);
+      float wear=smoothstep(.25,.75,m.a+(det-.5)*.35)*.75; col=mix(col,di*.92,wear);
+      float road=smoothstep(.35,.62,m.b+(det-.5)*.4); col=mix(col,di*vec3(1.,1.03,1.05),road);
+      float till=smoothstep(.36,.6,m.r+(det-.5)*.14); float fur=.5+.5*sin(p.x*12.566);
+      vec3 so=di*vec3(.52,.44,.4)*(.55+.75*fur)*(.85+.3*det); col=mix(col,so,till);
+      wetG=max(m.g*till,uRain*.55); col*=1.-.48*wetG; diffuseColor.rgb=col;`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=roughness-.42*wetG;');
+  };
+}
+const vh = (i, j) => H[clamp(i, 0, N) + clamp(j, 0, N) * V];
+function fillChunk(c) {
+  const p = c.geometry.attributes.position, n = c.geometry.attributes.normal; let k = 0;
+  for (let j = 0; j <= CH; j++) for (let i = 0; i <= CH; i++, k++) {
+    const a = c.ci * CH + i, b = c.cj * CH + j; p.setXYZ(k, a - HALF, vh(a, b), b - HALF);
+    const nx = vh(a - 1, b) - vh(a + 1, b), nz = vh(a, b - 1) - vh(a, b + 1), l = Math.hypot(nx, 2, nz); n.setXYZ(k, nx / l, 2 / l, nz / l);
+  }
+  p.needsUpdate = n.needsUpdate = true; c.geometry.computeBoundingSphere();
+}
+export function initTerrain(scene) {
+  for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) H[i + j * V] = baseHeight(i - HALF, j - HALF);
+  material();
+  const idx = []; for (let j = 0; j < CH; j++) for (let i = 0; i < CH; i++) { const a = i + j * (CH + 1), b = a + CH + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  for (let j = 0; j < C; j++) for (let i = 0; i < C; i++) {
+    const g = new THREE.BufferGeometry(), n = (CH + 1) ** 2; g.setIndex(idx); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    const m = new THREE.Mesh(g, mat); m.ci = i; m.cj = j; m.receiveShadow = true; fillChunk(m); chunks.push(m); scene.add(m);
+  }
+  // relevo distante
+  const S = 12, K = 70, P = [], I = []; const o = -S * K / 2;
+  for (let j = 0; j <= K; j++) for (let i = 0; i <= K; i++) { const x = o + i * S, z = o + j * S, e = Math.max(Math.abs(x), Math.abs(z)); P.push(x, baseHeight(x, z) - (e < 121 ? 1 : 0), z); }
+  for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) { const x = o + (i + .5) * S, z = o + (j + .5) * S; if (Math.max(Math.abs(x), Math.abs(z)) < HALF) continue; const a = i + j * (K + 1), b = a + K + 1; I.push(a, b, a + 1, a + 1, b, b + 1); }
+  const g = new THREE.BufferGeometry(); g.setIndex(I); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); scene.add(new THREE.Mesh(g, mat));
+  // estradas e pátio
+  for (let x = -HALF; x <= HALF; x += 1) paint(x, 36.5 + Math.sin(x * .05) * .4, 3.3, 2, 255);
+  for (const l of LOTS) for (let z = 22; z <= 36; z++) paint(l.gateX, z, 1.9, 2, 255);
+  for (let x = 1; x <= 38; x++) for (let z = 40; z <= 52; z += 1) paint(x, z, 1.6, 2, 235);
+  // água
+  const wm = new THREE.ShaderMaterial({
+    transparent: true, fog: false, uniforms: G.waterU = { t: { value: 0 }, sun: { value: new THREE.Vector3(0, 1, 0) }, sky: { value: new THREE.Color() }, fogC: { value: new THREE.Color() }, light: { value: 1 }, fogD: { value: .004 } },
+    vertexShader: 'varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',
+    fragmentShader: `varying vec3 w;uniform float t,light,fogD;uniform vec3 sun,sky,fogC;
+      float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+      float s(vec2 p){return n(p*.9+vec2(t*.6,t*.12))*.6+n(p*2.3-vec2(-t*.8,t*.2))*.4;}
+      void main(){vec3 v=normalize(cameraPosition-w);float e=.12,a=s(w.xz);vec3 q=normalize(vec3((a-s(w.xz+vec2(e,0)))*1.3,1.,(a-s(w.xz+vec2(0,e)))*1.3));
+      float f=.06+.94*pow(1.-max(dot(v,q),0.),4.);vec3 c=mix(vec3(.03,.2,.21)*light,sky,f);vec3 r=reflect(-v,q);c+=vec3(1.,.85,.6)*pow(max(dot(r,sun),0.),160.)*2.*light;
+      c+=smoothstep(.76,.9,a)*.1*light;float d=length(cameraPosition-w);c=mix(c,fogC,1.-exp(-pow(d*fogD,2.)));gl_FragColor=vec4(c,.86);
+      #include <tonemapping_fragment>
+      #include <encodings_fragment>
+      }` });
+  const wg = new THREE.PlaneGeometry(520, 74); wg.rotateX(-Math.PI / 2); const wa = new THREE.Mesh(wg, wm); wa.position.set(0, -.6, -64); scene.add(wa);
+  setGround(H);
+}
+/** nivela o solo numa faixa, aproximando cada vértice da média local; devolve quanto mudou */
+let physDirty = false, physWait = 0;
+export function level(x, z, r, k, target) {
+  let s = 0, n = 0, ch = 0; const lo = Math.floor;
+  const each = f => { for (let j = lo(z - r); j <= z + r + 1; j++) for (let i = lo(x - r); i <= x + r + 1; i++) if (Math.hypot(i - x, j - z) <= r && lotAt(i, j, 1)?.owned) f(i + HALF + (j + HALF) * V); };
+  if (target === undefined) { each(q => { s += H[q]; n++; }); if (!n) return 0; target = lerp(s / n, .25, .25); }
+  each(q => { const d = (target - H[q]) * k; H[q] += d; ch += Math.abs(d); });
+  if (ch > .001) { const a = lo((x - r - 2 + HALF) / CH), b = lo((x + r + 2 + HALF) / CH), c = lo((z - r - 2 + HALF) / CH), d = lo((z + r + 2 + HALF) / CH); for (const m of chunks) if (m.ci >= a && m.ci <= b && m.cj >= c && m.cj <= d) m.dirty = true; physDirty = true; }
+  return ch;
+}
+/** aplaina um retângulo orientado (base de casa e celeiro), com borda suave */
+export function flattenRect(x, z, ry, hw, hd, target, fe = 2) {
+  const s = Math.sin(ry), c = Math.cos(ry), r = Math.hypot(hw, hd) + fe, lo = Math.floor;
+  for (let j = lo(z - r); j <= z + r + 1; j++) for (let i = lo(x - r); i <= x + r + 1; i++) { if (Math.abs(i) > HALF || Math.abs(j) > HALF) continue; const dx = i - x, dz = j - z, d = Math.max(Math.abs(dx * c - dz * s) - hw, Math.abs(dx * s + dz * c) - hd, 0); if (d < fe) { const q = i + HALF + (j + HALF) * V; H[q] = lerp(H[q], target, 1 - smooth(0, fe, d)); } }
+  const a = lo((x - r - 2 + HALF) / CH), b = lo((x + r + 2 + HALF) / CH), e = lo((z - r - 2 + HALF) / CH), f = lo((z + r + 2 + HALF) / CH); for (const m of chunks) if (m.ci >= a && m.ci <= b && m.cj >= e && m.cj <= f) m.dirty = true; physDirty = true; physWait = 0;
+}
+export function updateTerrain(dt) {
+  if (maskDirty && (maskWait -= dt) <= 0) { maskT.needsUpdate = true; maskDirty = false; maskWait = .12; }
+  if (physDirty && (physWait -= dt) <= 0) { for (const m of chunks) if (m.dirty) { fillChunk(m); m.dirty = false; } setGround(H); tH.needsUpdate = true; physDirty = false; physWait = .35; G.veg?.relift(); }
+}
+export const saveTerrain = () => Float32Array.from(H);
+export function loadTerrain(h) { H.set(h); chunks.forEach(fillChunk); setGround(H); tH.needsUpdate = true; }
+export const mapColor = (x, z) => { const h = height(x, z); if (h < -.5) return [70, 150, 175]; if (maskAt(x, z, 2) > 120) return [205, 160, 110]; if (maskAt(x, z, 0) > 120) return [120, 76, 48]; const s = clamp(h * 5, -5, 60); return [112 - s * .4, 150 - s * .5, 62]; };

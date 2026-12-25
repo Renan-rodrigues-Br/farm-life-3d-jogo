@@ -1,0 +1,53 @@
+// SurvivalSystem: vida, fome e sono; cozinha; e a vista "em corte" ao entrar na casa e no celeiro.
+import * as THREE from 'three';
+import { G, emit, on, clamp, damp } from './core.js';
+import { inv, take, give, ITEMS } from './inventory.js';
+import { list, def, bestHome } from './construction.js';
+import { input } from './input.js';
+import { height } from './terrain.js';
+import * as FX from './effects.js';
+import { sfx } from './audio.js';
+
+export const vit = { hp: 100, food: 100, rest: 100 }; G.vit = vit;
+// o que cada comida repõe
+export const FOODS = { pao: { food: 25 }, laranja: { food: 10, hp: 2 }, goiaba: { food: 10, hp: 2 }, manga: { food: 13, hp: 2 }, milho_cozido: { food: 30 }, omelete: { food: 38, hp: 5 }, pamonha: { food: 55, rest: 5 }, bolo: { food: 80, hp: 20, rest: 12 }, cafe: { food: 3, rest: 35 }, leite: { food: 16, hp: 6 }, queijo: { food: 45, hp: 10 }, cenoura: { food: 8, hp: 1 }, tomate: { food: 9, hp: 1 }, salada: { food: 42, hp: 10 }, sopa: { food: 58, rest: 6 }, suco: { food: 14, rest: 12 }, vitamina: { food: 34, rest: 10, hp: 4 }, salada_frutas: { food: 38, hp: 8 }, goiabada: { food: 36, rest: 6 }, doce_leite: { food: 34, rest: 8 }, prato_feito: { food: 76, hp: 6 }, frango_assado: { food: 72, hp: 8 }, churrasco: { food: 88, hp: 10 }, galinhada: { food: 92, hp: 10 }, feijoada: { food: 100, hp: 12 }, hamburguer: { food: 82, hp: 4 }, pizza: { food: 90, rest: 6 } };
+export const RECIPES = { milho_cozido: { milho: 2, madeira: 1 }, omelete: { ovo: 2, madeira: 1 }, cafe: { po_cafe: 1, madeira: 1 }, pamonha: { milho: 4, madeira: 1 }, bolo: { milho: 3, ovo: 2, madeira: 1 }, queijo: { leite: 3, madeira: 1 }, salada: { tomate: 2, cenoura: 2 }, sopa: { abobora: 1, cenoura: 1, madeira: 1 }, suco: { laranja: 3 }, vitamina: { manga: 2, leite: 1 }, salada_frutas: { laranja: 1, manga: 1, goiaba: 1 }, goiabada: { goiaba: 4, acucar: 1, madeira: 1 }, doce_leite: { leite: 3, acucar: 1, madeira: 1 }, prato_feito: { arroz: 1, feijao: 1, ovo: 1, madeira: 1 }, frango_assado: { frango: 1, madeira: 1 }, churrasco: { carne: 2, madeira: 2 }, galinhada: { frango: 1, arroz: 1, tomate: 1, madeira: 1 }, feijoada: { feijao: 2, linguica: 1, arroz: 1, madeira: 1 }, hamburguer: { carne: 1, pao: 1, queijo: 1 }, pizza: { farinha: 2, queijo: 1, tomate: 1, madeira: 1 } };
+export const gains = f => [f.food && `fome +${f.food}`, f.rest && `sono +${f.rest}`, f.hp && `vida +${f.hp}`].filter(Boolean).join(', ');
+export const canCook = k => Object.entries(RECIPES[k]).every(([i, n]) => inv[i] >= n);
+export function cook(k) { if (G.cooking || G.eating || !canCook(k)) return sfx('error'); for (const [i, n] of Object.entries(RECIPES[k])) take(i, n); G.cooking = { k, t: 0, dur: 3.2, b: G.inside }; emit('cookstart'); }
+let warn = {};
+const say = (k, t) => { if (!warn[k]) { warn[k] = 1; sfx('error'); emit('toast', { t, kind: 'warn' }); } };
+export function updateVitals(dt) {
+  const V = G.vehicle.driving, act = (V ? .85 : 1) * (G.player.speed > 5.4 ? 1.5 : 1) * (G.player.swing > 0 ? 1.35 : 1);
+  vit.food = Math.max(0, vit.food - dt / 7.6 * act); vit.rest = Math.max(0, vit.rest - dt / 8.2 * act);
+  if (vit.food <= 0) vit.hp -= dt * .4; if (vit.rest <= 0) vit.hp -= dt * .4; if (vit.food > 35 && vit.rest > 25) vit.hp += dt * .35; vit.hp = clamp(vit.hp, 0, 100);
+  if (vit.food < 25) say('f1', 'Você está com fome. Coma algo ou cozinhe em casa.'); else if (vit.food > 40) warn.f1 = 0; if (vit.food <= 0) say('f0', 'Sem comer, sua vida está diminuindo!'); else if (vit.food > 5) warn.f0 = 0;
+  if (vit.rest < 25) say('r1', 'Você está com sono. Durma na cama de casa.'); else if (vit.rest > 40) warn.r1 = 0; if (vit.rest <= 0) say('r0', 'Sem dormir, sua vida está diminuindo!'); else if (vit.rest > 5) warn.r0 = 0;
+  G.slow = vit.hp < 25 || vit.food <= 0 || vit.rest <= 0 ? .7 : 1;
+  const c = G.cooking; if (c) { c.t += dt; if (Math.random() < dt * 9) { const [x, z] = at(c.b, 3.1, -3.1); FX.smoke(x, c.b.y + 1.7, z, .2); } if ((c.s = (c.s || 0) - dt) < 0) { c.s = .5; sfx('sizzle'); } if (c.t >= c.dur || !c.b) { G.cooking = null; if (!give(c.k, 1, [G.px, G.pz])) inv[c.k]++; sfx('stage'); emit('cooked', c.k); emit('toast', { t: `${ITEMS[c.k].name} no ponto!` }); } }
+  if (vit.hp <= 0 && G.mode === 'play') { G.stopEating(); G.faint(); }
+}
+export const at = (b, x, z) => { const c = Math.cos(b.ry), s = Math.sin(b.ry); return [b.x + x * c + z * s, b.z - x * s + z * c]; };
+export const homeSpot = () => { const b = bestHome(); if (!b) return null; const [x, z] = at(b, -1.5, -1.6); return { b, x, z, y: b.y + .47 }; };
+G.roomAction = (b, x, z) => {
+  if (b !== G.inside) return null; const near = (px, pz, r) => Math.hypot(x - px, z - pz) < r;
+  if (G.eating) return { label: `Comendo ${ITEMS[G.eating.k].name.toLowerCase()}`, info: true, prog: G.eating.f || 0 };
+  if (G.cooking) return { label: `Cozinhando ${ITEMS[G.cooking.k].name.toLowerCase()}`, info: true, prog: G.cooking.t / G.cooking.dur };
+  if (near(-2.4, -2.4, 1.9)) { const night = G.hour > 18 || G.hour < 5; return night ? { label: 'Dormir até amanhecer', act: () => G.sleep() } : { label: vit.rest < 85 ? 'Tirar um cochilo' : 'Você não está com sono', info: vit.rest >= 85, act: () => G.sleep(true) }; }
+  if (near(2.7, -2.4, 1.5)) return { label: 'Cozinhar no fogão a lenha', act: () => emit('open', 'cozinha') }; if (near(1.95, -.4, 1.35)) return { label: 'Sentar à mesa e comer', act: () => emit('open', 'comida') }; if (b.type === 'mansao' && near(6.6, -1.2, 1.4)) return { label: 'Tocar piano', act: () => { sfx('piano'); vit.rest = Math.min(100, vit.rest + 2); emit('vit'); } }; return null;
+};
+
+/* ---- vista em corte: sem telhado e com paredes baixas enquanto o jogador está dentro ---- */
+const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0), clones = new Map(); let lamp, cur = null;
+const cutMat = m => { let c = clones.get(m); if (!c) { c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.clippingPlanes = [plane]; c.side = THREE.DoubleSide; clones.set(m, c); } return c; };
+export function initSurvival(scene) { G.R.localClippingEnabled = true; lamp = new THREE.PointLight('#ffb765', 0, 11, 1.6); scene.add(lamp); on('unbuild', b => { if (b === cur) { cur = G.inside = null; } }); on('upgraded', () => { cur = null; }); }
+function cut(b, on) {
+  b.nodes.forEach((n, i) => { if (i === 0) return; if (i === 3) { n.visible = on ? false : b.stage > 3; return; } n.traverse(o => { if (!o.isMesh) return; if (on) { o.userData.m = o.material; o.userData.cs = o.castShadow; o.material = cutMat(o.material); o.castShadow = false; } else if (o.userData.m) { o.material = o.userData.m; o.castShadow = o.userData.cs; o.userData.m = null; } }); });
+  if (b.nodes[2]) b.nodes[2].traverse(o => { if (o.isMesh && on) o.castShadow = false; });
+}
+export function updateInside(dt) {
+  let f = null; for (const b of list) { const D = def(b); if (D.inside && b.done) { const dx = G.px - b.x, dz = G.pz - b.z, c = Math.cos(b.ry), s = Math.sin(b.ry), x = dx * c - dz * s, z = dx * s + dz * c, m = b === cur ? .25 : 0, I = D.inside; if (Math.abs(x) < I[0] + m && z > I[1] - m && z < I[2] + m && G.py > b.y - .3) f = b; if (b.door) { const near = Math.hypot(x - .2, z - (D.doorZ ?? 1.9)) < 1.9; if (near !== b._op) { b._op = near; sfx('creakdoor', Math.hypot(dx, dz) < 8 ? 1 : 0); } b.door.rotation.y = damp(b.door.rotation.y, near ? -1.75 : 0, 7, dt); } } if (b.room) b.room.visible = b.done && Math.hypot(b.x - G.fx, b.z - G.fz) < 26; }
+  if (f !== cur) { if (cur && list.includes(cur)) cut(cur, false); cur = G.inside = f; if (f && def(f).room && G.mount) G.dismount(); if (!G.vehicle.driving) { if (f && def(f).room) G.player.person.setTool(null); else G.reTool(); } if (f) { plane.constant = f.y + def(f).inside[3]; cut(f, true); if (def(f).room && !G.tipIn) { G.tipIn = 1; emit('toast', { t: 'Cama para dormir, fogão para cozinhar e mesa para comer.' }); } } }
+  if (f) { const [x, z] = at(f, 0, f.type === 'celeiro' ? 0 : -1); lamp.position.set(x, f.y + 2.5, z); lamp.distance = def(f).tier > 2 ? 22 : def(f).tier > 1 ? 15 : 11; } lamp.intensity = damp(lamp.intensity, f ? .35 + 1.5 * clamp(G.night || 0, 0, 1) : 0, 6, dt);
+}
+export const saveVit = () => ({ ...vit }); export const loadVit = o => { if (o) Object.assign(vit, o); };

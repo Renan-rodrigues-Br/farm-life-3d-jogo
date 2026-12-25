@@ -1,0 +1,88 @@
+// StaffSystem: funcionários com função, salário por dia e trabalho visível no mapa.
+// Sem salário em dia, o funcionário para até receber.
+import { G, N, emit, on, LOTS, MARKET, clamp, angDiff, cellX, cellZ, cell, cellsIn, money } from './core.js';
+import { height } from './terrain.js';
+import { inv, take, give, ITEMS, total, capacity } from './inventory.js';
+import { soil, crops, soilState, ripe, harvest, plant, water, dry, blocked, CROPS } from './farming.js';
+import { list, def, bestHome } from './construction.js';
+import { ready, pickFruit } from './orchard.js';
+import { eco, price, sellable } from './economy.js';
+import { pens, penJob, collect, feedPen, animals } from './livestock.js';
+import { sfx } from './audio.js';
+
+export const ROLES = {
+  plantador: { name: 'Plantador', wage: 120, desc: 'Planta, rega e colhe a roça e o pomar', tint: '#cfeec2' },
+  tratador: { name: 'Tratador', wage: 90, desc: 'Alimenta todos os animais e recolhe ovos, leite e lã', tint: '#ffe0b0' },
+  vendedor: { name: 'Vendedor', wage: 140, desc: 'Leva os produtos ao mercado e volta com o dinheiro', tint: '#c6d6ff' },
+};
+export const SLOTS = [1, 2, 3, 4, 6], slots = () => SLOTS[G.prog.level - 1] + [0, 0, 1, 3][G.homeTier()]; 
+// quem pode ser contratado, cada um com a sua aparência
+export const PEOPLE_W = {
+  'Jéssica': { hair: 'cabelo_longo', tint: '#3a1d10', hue: 330 }, 'Tião': { man: 1, hue: 120 }, 'Zefa': { hair: 'cabelo_rabo', tint: '#7a3f1c', hue: 45 }, 'Bento': { hair: 'chapeu', hue: 205, boy: 1 }, 'Rosa': { hair: 'cabelo_cachos', tint: '#2b1a12', hue: 300, skin: '#c98f6a' }, 'Juca': { man: 1, hue: 28, pants: 90 }, 'Nair': { hair: 'cabelo_rabo', tint: '#8d8580', hue: 175 },
+  'Chico': { hair: 'chapeu', hue: 50, pants: 25, boy: 1, skin: '#c08560' }, 'Dalva': { hair: 'cabelo_longo', tint: '#8a4a1e', hue: 95 }, 'Ciço': { man: 1, hue: 265, pants: 1 }, 'Lurdinha': { hair: 'cabelo_marias', tint: '#4a2a18', hue: 15, pants: 300 },
+};
+export const SHIRTS = [['#d6202a', 0], ['#e08a1e', 28], ['#d8b91c', 50], ['#4f9a2f', 110], ['#2a9a8e', 175], ['#2f74c0', 210], ['#7d4cc0', 270], ['#d0468f', 330]], PANTS = [['#2f5f86', 0], ['#4a4a4a', 1], ['#8a5a2c', 28], ['#5d7a34', 90], ['#7a4a86', 290]];
+export const roleName = (r, n) => { const l = PEOPLE_W[n]; return ROLES[r].name.toLowerCase() + (l && !l.man && !l.boy ? 'a' : ''); };
+let who = 'Jéssica'; export const cand = () => staff.some(w => w.name === who) ? (who = Object.keys(PEOPLE_W).find(n => !staff.some(w => w.name === n)) || 'Zé') : who; export const setCand = n => { who = n; };
+/** troca a roupa na hora, sem parar o serviço */
+export function dress(w, o) { w.look = { ...w.look, ...o }; scene.remove(w._p.obj); const r = w._ry; body(w); w._ry = r; w._tn = undefined; emit('save'); }
+
+export const staff = []; let scene, uid = 1;
+export const conf = { auto: true, restock: true, keep: 10, sell: { milho: true, ovo: true, girassol: true, rosa: true, laranja: true, manga: true, goiaba: true, palha: false, leite: true, leite_cabra: true, la: true, ovo_pato: true, adubo: true, queijo: false, cenoura: true, tomate: true, abobora: true, carne: false, frango: false, linguica: false, goiabada: false, doce_leite: false, pizza: false, madeira: false, pedra: false, pamonha: false, bolo: false } };
+export const initStaff = s => { scene = s; on('midnight', payday); };
+export const home = () => { const b = bestHome(); if (!b) return [0, 20]; const e = def(b).tier > 1 ? def(b).d / 2 + 1.2 : 6; const c = Math.cos(b.ry), s = Math.sin(b.ry); return [b.x + 2.4 * c + e * s, b.z - 2.4 * s + e * c]; };
+function body(w) { w.look ||= { ...(PEOPLE_W[w.name] || PEOPLE_W['Tião']) }; w._p = G.makePerson(w.look); w._ry = 0; scene.add(w._p.obj); }
+export function hireStaff(role) {
+  if (staff.length >= slots()) { sfx('error'); return emit('toast', { t: G.prog.level < 5 ? `Suba para o nível ${G.prog.level + 1} para ter mais funcionários` : 'Equipe completa', kind: 'warn' }); } if (!eco.spend(ROLES[role].wage)) return;
+  const [x, z] = home(), w = { id: uid++, role, name: cand(), x: x + staff.length * .9, z, owed: 0, crop: 'milho', bag: null, cash: 0 }; staff.push(w); body(w); sfx('coin'); emit('staff'); emit('hiredStaff', w); emit('toast', { t: `${w.name} começou como ${roleName(role, w.name)}. O primeiro dia já está pago.` }); emit('save');
+}
+export function dismiss(w) { if (w.owed && !eco.spend(w.owed)) return; if (w.bag) for (const k in w.bag) give(k, w.bag[k]); if (w.cash) eco.earn(w.cash); scene.remove(w._p.obj); staff.splice(staff.indexOf(w), 1); emit('staff'); emit('save'); }
+export function pay(w) { if (w.owed && eco.spend(w.owed)) { w.owed = 0; sfx('coin'); emit('staff'); emit('save'); } }
+export const daily = () => staff.reduce((a, w) => a + ROLES[w.role].wage, 0), owed = () => staff.reduce((a, w) => a + w.owed, 0);
+function payday() {
+  if (!staff.length) return; let paid = 0, stop = 0; for (const w of staff) { if (w.owed) { stop++; continue; } const v = ROLES[w.role].wage; if (conf.auto && eco.money >= v) { eco.money -= v; paid += v; } else { w.owed = v; stop++; } }
+  if (paid) { emit('money', -paid); emit('toast', { t: `Salários pagos: ${money(paid)}` }); } if (stop) { sfx('error'); emit('toast', { t: `${stop} ${stop > 1 ? 'funcionários pararam' : 'funcionário parou'} por falta de pagamento`, kind: 'warn' }); } emit('staff');
+}
+// anda até o alvo desviando de construções
+function walk(w, x, z, dt, v = 2.7, r = .35) {
+  const dx = x - w.x, dz = z - w.z, l = Math.hypot(dx, dz); if (l < r) { w._stuck = 0; return true; } const a = Math.atan2(dx, dz), st = Math.min(v * dt, l), here = blocked[cell(w.x, w.z)], goal = blocked[cell(x, z)];
+  let go = a; if (!here && l > 1.6 && w._stuck < 9) for (const o of [0, .6, -.6, 1.2, -1.2, 1.9, -1.9]) { const b = a + o * (w._side || 1), c = cell(w.x + Math.sin(b) * 1.1, w.z + Math.cos(b) * 1.1); if (c < 0 || !blocked[c] || (goal && l < 3)) { go = b; if (o) { w._side = Math.sign(o) * (w._side || 1); w._stuck = (w._stuck || 0) + dt; } break; } } 
+  w.x += Math.sin(go) * st; w.z += Math.cos(go) * st; w._ry += angDiff(w._ry, go) * Math.min(1, dt * 9); w._sp = v; return false;
+}
+const act = (w, dt, dur, pose) => { w._pose = pose; w._t = (w._t || 0) + dt; if (w._t < dur) return false; w._t = 0; return true; };
+const lotOK = c => LOTS.some(l => l.owned && cellX(c) > l.x0 && cellX(c) < l.x1 && cellZ(c) > l.z0 && cellZ(c) < l.z1);
+function findJob(w) {
+  let best = null, bd = 1e9; const item = CROPS[w.crop].item, seeds = inv[item], room = total() < capacity() - 4; const others = staff.filter(o => o !== w && o._job).map(o => o._job);
+  for (let c = 0; c < soil.length; c++) { if (!soil[c]) continue; let k = null, p = 0; if (ripe(c)) { if (room) k = 'colher'; } else if (!crops.has(c)) { if (seeds > 0 && soilState(c) === 'arado') { k = 'plantar'; p = 4; } } else if (dry(c)) { k = 'regar'; p = 8; } if (!k) continue; const x = cellX(c), z = cellZ(c), d = Math.hypot(x - w.x, z - w.z) + p; if (d < bd && !others.some(o => Math.hypot(o.x - x, o.z - z) < 1.8)) { bd = d; best = { k, c, x, z }; } }
+  if (room) for (const b of list) if (def(b).orchard && ready(b)) { const d = Math.hypot(b.x - w.x, b.z - w.z); if (d < bd) { bd = d; best = { k: 'fruta', b, x: b.x + 1.1, z: b.z + .6 }; } } return best;
+}
+const T = { colher: 'Colhendo', plantar: 'Plantando', regar: 'Regando', fruta: 'Colhendo frutas' };
+function plantador(w, dt) {
+  if (!w._job) { if ((w._wait = (w._wait || 0) - dt) > 0) return idle(w, dt); w._job = findJob(w); w._t = 0; if (!w._job) { w._wait = 2.5; const none = !inv[CROPS[w.crop].item] && soil.some((s, c) => s && !crops.has(c)); w.st = none ? 'Sem sementes' : soil.some(Boolean) || list.some(b => def(b).orchard) ? 'Esperando crescer' : 'Falta terra arada'; return; } }
+  const j = w._job; w.st = T[j.k]; if (!walk(w, j.x, j.z, dt, 2.9, .9)) return; if (!act(w, dt, .85, { colher: 'swing', plantar: 'sow', regar: 'pour', fruta: 'sow' }[j.k])) return;
+  if (j.k === 'fruta') pickFruit(j.b); else cellsIn(j.x, j.z, 1.3, c => { if (!lotOK(c)) return; if (j.k === 'colher') harvest(c); else if (j.k === 'regar') water(c, true); else if (soilState(c) === 'arado' && take(CROPS[w.crop].item, 1)) plant(c, w.crop); }); w._job = null;
+}
+function tratador(w, dt) {
+  if (!w._job) { if ((w._wait = (w._wait || 0) - dt) > 0) return idle(w, dt); for (const b of list) { if (b.type !== 'galinheiro' || !b.done || !b.data.birds?.length) continue; const d = b.data, k = d.eggs?.length ? 'ovos' : d.feed < 55 && inv.milho > 0 ? 'milho' : d.drink < 55 ? 'agua' : null; if (k) { const f = def(b).fence, c = Math.cos(b.ry), s = Math.sin(b.ry); w._job = { k, b, x: b.x + (f - 1) * s, z: b.z + (f - 1) * c }; break; } } if (!w._job) for (const b of pens()) { const k = b.done && penJob(b); if (k) { const f = def(b).fence, c = Math.cos(b.ry), q = Math.sin(b.ry); w._job = { k, b, x: b.x + (f - 1) * q, z: b.z + (f - 1) * c }; break; } } if (!w._job) { w._wait = 2; w.st = list.some(b => b.data.birds?.length) || animals().length ? (inv.milho || inv.palha > 3 ? 'Animais bem cuidados' : 'Sem milho nem palha') : 'Sem animais'; return; } w._t = 0; }
+  const j = w._job; w.st = { ovos: 'Recolhendo ovos', milho: 'Dando milho', agua: 'Trocando a água', racao: 'Enchendo o cocho', produtos: 'Recolhendo produtos' }[j.k]; if (!walk(w, j.x, j.z, dt, 2.7, .6)) return; if (!act(w, dt, 1.2, j.k === 'agua' ? 'pour' : 'sow')) return; const d = j.b.data;
+  if (j.k === 'racao') feedPen(j.b); else if (j.k === 'produtos') collect(j.b); else if (j.k === 'ovos') { const g = give('ovo', d.eggs.length, [j.b.x, j.b.z]); d.eggs.splice(0, g); if (g) emit('egg', g); } else if (j.k === 'milho') { const q = Math.min(6, inv.milho); if (take('milho', q)) { d.feed = Math.min(100, d.feed + q * 14); emit('feed'); } } else d.drink = 100; w._job = null; w._wait = .5;
+}
+const spare = () => { const r = {}; let n = 0; for (const k of sellable) if (conf.sell[k]) { const q = Math.max(0, inv[k] - (k === 'milho' ? conf.keep : k === 'ovo' ? 4 : 0)); if (q) { r[k] = q; n += q; } } return [r, n]; };
+const route = w => { const l = LOTS.find(l => w._hx >= l.x0 && w._hx <= l.x1) || LOTS[0]; return [[l.gateX, 25], [l.gateX, 34], [MARKET.x - 2, 37.5], [MARKET.x - 2, MARKET.z - 4.6]]; };
+function vendedor(w, dt) {
+  w._ph ??= w.bag ? 'ida' : w.cash ? 'volta' : 'casa';
+  if (w._ph === 'casa') { const [x, z] = home(); w._hx = x; if (!walk(w, x, z, dt, 3, .6)) { w.st = 'Voltando ao ponto'; return; } w._w = (w._w || 0) + dt; const [r, n] = spare(); w.st = n ? 'Separando produtos' : 'Esperando produtos'; idle(w, dt); if (n && w._w > (n >= 20 ? 3 : 25)) { let left = 60; w.bag = {}; for (const k of Object.keys(r).sort((a, b) => price(b) - price(a))) { const q = Math.min(left, r[k]); if (q > 0 && take(k, q)) { w.bag[k] = q; left -= q; } } w._w = 0; w._ph = 'ida'; w._i = 0; w._r = route(w); emit('staff'); } return; }
+  if (w._ph === 'ida') { w._hx ??= home()[0]; w._r ||= route(w); w._i ??= 0; w.st = 'Indo ao mercado'; if (walk(w, ...w._r[w._i], dt, 3.3, .7) && ++w._i >= w._r.length) { w._ph = 'venda'; w._t = 0; } return; }
+  if (w._ph === 'venda') { w.st = 'Vendendo no mercado'; if (!act(w, dt, 6, 'idle')) return; let v = 0; for (const k in w.bag) { const q = w.bag[k] * price(k); v += q; emit('sold', { k, n: w.bag[k], v: q }); } w.bag = null; w.cash = v; if (conf.restock) restock(w); w._ph = 'volta'; w._i = 2; return; }
+  if (w._ph === 'volta') { w._hx ??= home()[0]; w._r ||= route(w); w._i ??= 2; w.st = `Voltando com ${money(w.cash)}`; if (w._i >= 0) { if (walk(w, ...w._r[w._i], dt, 3.3, .7)) w._i--; return; } const [x, z] = home(); if (walk(w, x, z, dt, 3.3, .8)) { const c = w.cash; w.cash = 0; eco.earn(c); emit('toast', { t: `${w.name} voltou do mercado com ${money(c)}` }); if (w.seeds) { for (const k in w.seeds) give(k, w.seeds[k], [w.x, w.z]); w.seeds = null; } w._ph = 'casa'; w._w = 0; emit('staff'); emit('save'); } }
+}
+function restock(w) { for (const p of staff) { if (p.role !== 'plantador') continue; const C = CROPS[p.crop], n = 30; if (inv[C.item] + (w.seeds?.[C.item] || 0) < 15 && w.cash >= n * C.seed) { w.cash -= n * C.seed; w.seeds = { ...w.seeds, [C.item]: (w.seeds?.[C.item] || 0) + n }; } } }
+function idle(w) { w._pose = 'idle'; }
+const RUN = { plantador, tratador, vendedor };
+export function simStaff(dt) { for (const w of staff) { w._sp = 0; w._pose = null; const rest = (G.hour > 20.5 || G.hour < 5.2) && !(w.role === 'vendedor' && w._ph && w._ph !== 'casa'); w._rest = false; if (w.owed) { w.st = 'Parado: sem salário'; const [x, z] = home(); walk(w, x + w.id % 4 * .9 - 1, z, dt, 1.6, .5); } else if (rest) { w.st = 'Descansando'; w._rest = true; } else RUN[w.role](w, dt); } }
+export function updateStaff(dt) {
+  simStaff(dt); for (const w of staff) { const o = w._p.obj, far = Math.hypot(w.x - G.px, w.z - G.pz) > (G.low ? 45 : 90); o.visible = !w._rest && !far; if (!o.visible) continue; const y = height(w.x, w.z); o.position.set(w.x, y < -.4 ? -.4 : y, w.z); o.rotation.y = w._ry; const p = w._pose, tool = w.role === 'vendedor' ? (w.bag ? 'sementes' : null) : { colher: 'foice', plantar: 'sementes', regar: 'regador', milho: 'sementes', racao: 'sementes', agua: 'regador' }[w._job?.k] || null; if (w._tn !== tool) { w._tn = tool; w._p.setTool(tool); } w._ph2 = ((w._ph2 || 0) + dt / .8) % 1; w._p.pose(w._sp ? 'walk' : p || 'idle', dt, w._sp, p ? w._ph2 : 0, tool); }
+}
+export const saveStaff = () => ({ conf: { ...conf, sell: { ...conf.sell } }, list: staff.map(w => ({ id: w.id, role: w.role, name: w.name, look: w.look, x: w.x, z: w.z, owed: w.owed, crop: w.crop, bag: w.bag, cash: w.cash, seeds: w.seeds })) });
+export function loadStaff(o) { if (!o) return; Object.assign(conf, o.conf, { sell: { ...conf.sell, ...o.conf.sell } }); for (const w of o.list) { staff.push(w); body(w); uid = Math.max(uid, w.id + 1); } }
+G.workerThumbs = () => { for (const n in PEOPLE_W) { const p = G.makePerson(PEOPLE_W[n]); p.pose('idle', .5); G.shotPerson('w_' + n, p.obj); } };

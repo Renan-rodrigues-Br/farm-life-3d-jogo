@@ -1,0 +1,51 @@
+// ProgressionSystem: experiência, níveis e a sequência de missões (com destino marcado no mapa).
+import { G, emit, on, LOTS, MARKET } from './core.js';
+import { items } from './vegetation.js';
+import { inv } from './inventory.js';
+import { list } from './construction.js';
+import { birds } from './animals.js';
+import { sfx } from './audio.js';
+export const LEVELS = [['Pequeno agricultor', 0], ['Produtor rural', 450], ['Grande fazendeiro', 1500], ['Empresário agrícola', 3800], ['Império agrícola', 8000]];
+export const prog = { xp: 0, level: 1, mission: 0, n: 0 }; G.prog = prog;
+prog.add = v => { prog.xp += v; while (prog.level < 5 && prog.xp >= LEVELS[prog.level][1]) { prog.level++; sfx('fanfare'); emit('level', prog.level); } emit('xp'); };
+const near = t => () => { let b = null, d = 1e9; for (const i of items) if (i.alive && !i.fall && i.type === t && LOTS[i.lot]?.owned) { const l = Math.hypot(i.x - G.px, i.z - G.pz); if (l < d) { d = l; b = i; } } return b && [b.x, b.z, 2]; };
+const mk = () => [MARKET.x - 3, MARKET.z - 5, 3], bld = t => () => { const b = list.find(b => b.type === t && !b.done) || list.find(b => b.type === t); return b && [b.x, b.z, 4]; }, tr = () => { const p = G.vehicle.pos(); return G.vehicle.driving ? null : [p.x, p.z, 3]; };
+export const MISSIONS = [
+  { t: 'Chegada ao sítio', d: 'Vá até a casa antiga', n: 1, at: () => [-9, 7.5, 3], reach: true, rs: 20, xp: 20 },
+  { t: 'Abrindo caminho', d: 'Corte o mato alto com a foice', n: 60, ev: 'cut', by: v => v, rs: 60, xp: 40 },
+  { t: 'Lenha e madeira', d: 'Derrube árvores com o machado', n: 3, ev: 'clear', by: v => v === 'tree', at: near('tree'), rs: 80, xp: 50 },
+  { t: 'Pedra no caminho', d: 'Quebre pedras com a picareta', n: 4, ev: 'clear', by: v => v === 'rock', at: near('rock'), rs: 80, xp: 50 },
+  { t: 'Terra pronta', d: 'Prepare o solo com a enxada', n: 24, ev: 'till', by: () => 1, rs: 60, xp: 40, give: ['semente', 24], gd: '24 sementes' },
+  { t: 'Primeira plantação', d: 'Plante o milho no solo arado', n: 24, ev: 'plant', by: () => 1, rs: 40, xp: 40 },
+  { t: 'Água é vida', d: 'Regue a plantação (encha o regador no poço)', n: 20, ev: 'water', by: () => 1, rs: 40, xp: 40, at: () => G.water < 1 ? [1, 3, 2] : null },
+  { t: 'Primeira construção', d: 'Construa um galinheiro (menu Construir)', n: 1, ev: 'built', by: b => b.type === 'galinheiro', done: () => G.count('galinheiro') > 0, at: bld('galinheiro'), rs: 150, xp: 80 },
+  { t: 'Boa colheita', d: 'Colha o milho maduro com a foice', n: 40, ev: 'harvest', by: v => v, rs: 60, xp: 60 },
+  { t: 'Dia de feira', d: 'Venda produtos no mercado', n: 200, ev: 'sold', by: o => o.v, at: mk, rs: 80, xp: 50, unit: 'R$' },
+  { t: 'Novas moradoras', d: 'Compre galinhas no mercado', n: 2, ev: 'bird', by: () => 1, at: mk, rs: 80, xp: 60, done: () => birds() >= 2 },
+  { t: 'Café da manhã', d: 'Alimente as galinhas e recolha ovos', n: 4, ev: 'egg', by: v => v, at: bld('galinheiro'), rs: 220, xp: 60 },
+  { t: 'Meu primeiro trator', d: 'Junte dinheiro e compre o trator', n: 1, ev: 'tractor', by: () => 1, at: () => [29.5, 45.5, 3], rs: 60, xp: 120, done: () => G.vehicle.owned },
+  { t: 'Força bruta', d: 'Limpe mato com o triturador abaixado', n: 300, ev: 'cut', by: v => G.vehicle.driving ? v : 0, at: tr, rs: 200, xp: 100 },
+  { t: 'Celeiro vermelho', d: 'Construa o celeiro', n: 1, ev: 'built', by: b => b.type === 'celeiro', done: () => G.count('celeiro') > 0, at: bld('celeiro'), rs: 500, xp: 160 },
+  { t: 'Terras vizinhas', d: 'Compre a Várzea do Riacho', n: 1, ev: 'lot', by: () => 1, at: () => [59, 28, 3], rs: 200, xp: 150, done: () => LOTS.some(l => l.id && l.owned) },
+  { t: 'Casa nova', d: 'Construa a sua casa', n: 1, ev: 'built', by: b => b.type === 'casa', done: () => G.count('casa') > 0, at: bld('casa'), rs: 1000, xp: 400 },
+  { t: 'Mão na massa', d: 'Entre em casa e cozinhe 2 pratos no fogão', n: 2, ev: 'cooked', by: () => 1, rs: 150, xp: 100 },
+  { t: 'Pomar da fazenda', d: 'Colha frutas das suas árvores (menu Construir)', n: 18, ev: 'fruit', by: v => v, rs: 250, xp: 150 },
+  { t: 'Gente boa de serviço', d: 'Contrate um funcionário', n: 1, ev: 'hiredStaff', by: () => 1, rs: 200, xp: 150 },
+  { t: 'Galinheiro grande', d: 'Amplie o galinheiro', n: 1, ev: 'upgraded', by: () => 1, at: bld('galinheiro'), rs: 400, xp: 200, done: () => list.some(b => b.type === 'galinheiro' && b.data.lvl > 1) },
+  { t: 'Clientes na porteira', d: 'Atenda quem parar no sítio (monte a barraca para vir mais gente)', n: 3, ev: 'client', by: () => 1, rs: 200, xp: 120 },
+  { t: 'Amigo fiel', d: 'Adote um cachorro ou gato no mercado', n: 1, ev: 'pet', by: () => 1, at: mk, done: () => G.hasPet?.(), rs: 80, xp: 60 },
+  { t: 'Bicho novo no sítio', d: 'Construa um cercado e compre 2 animais', n: 2, ev: 'animal', by: () => 1, rs: 250, xp: 150 },
+  { t: 'Pé no estribo', d: 'Construa o estábulo, compre um cavalo e monte', n: 1, ev: 'mount', by: () => 1, rs: 400, xp: 250 },
+  { t: 'Coração do campo', d: 'Conheça alguém na vila e leve presentes', n: 3, ev: 'gift', by: () => 1, rs: 200, xp: 150 },
+  { t: 'Família', d: 'Case-se e monte seu lar', n: 1, ev: 'married', by: () => 1, rs: 1000, xp: 500 },
+  { t: 'Casa de dois andares', d: 'Construa o sobrado', n: 1, ev: 'built', by: b => b.type === 'sobrado', done: () => G.homeTier() > 1, at: bld('sobrado'), rs: 1500, xp: 500 },
+  { t: 'Rei do campo', d: 'Construa a sua mansão', n: 1, ev: 'built', by: b => b.type === 'mansao', done: () => G.homeTier() > 2, at: bld('mansao'), rs: 10000, xp: 2000 },
+];
+export const mission = () => MISSIONS[prog.mission];
+export function advance(v) { const m = mission(); if (!m) return; prog.n = Math.min(m.n, prog.n + Number(v || 0)); emit('mission'); if (prog.n >= m.n) finish(m); }
+function finish(m) { prog.mission++; prog.n = 0; G.eco.earn(m.rs); prog.add(m.xp); if (m.give) { inv[m.give[0]] += m.give[1]; emit('inv'); } emit('missionDone', m); const x = mission(); if (x?.done?.()) advance(x.n); emit('mission'); emit('save'); }
+export function initProgression() {
+  for (const e of new Set(MISSIONS.map(m => m.ev).filter(Boolean))) on(e, v => { const m = mission(); if (m?.ev === e) advance(m.by(v)); });
+  on('cut', n => { cx += n; if (cx > 12) { prog.add(Math.floor(cx / 12)); cx %= 12; } }); on('clear', t => prog.add({ tree: 6, rock: 5, stump: 3, bush: 2 }[t])); on('harvest', () => prog.add(2)); on('egg', n => prog.add(3 * n)); on('fruit', n => prog.add(n)); on('goods', n => prog.add(3 * n)); on('animal', () => prog.add(25)); on('cooked', () => prog.add(4)); on('built', b => prog.add(G.xpOf(b.type)));
+} let cx = 0;
+export function updateProgression() { const m = mission(); if (m?.reach && G.mode === 'play') { const [x, z, r] = m.at(); if (Math.hypot(G.px - x, G.pz - z) < r) advance(1); } }
