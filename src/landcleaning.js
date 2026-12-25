@@ -14,7 +14,7 @@ export function mow(cells) {
   let n = 0; for (const [c, x, z] of cells) if (veg[c] && ownedAt(x, z) && cutWeed(c)) { n++; FX.clippings(x, height(x, z) + .4, z); }
   if (n) { acc += n * .34; const k = Math.floor(acc); if (k) { acc -= k; give('palha', k); } emit('cut', n); } return n;
 }
-function breakItem(it, dmg, x, z) {
+export function breakItem(it, dmg, x, z) {
   if (it.lot < 0) { hint('own', 'Esta mata é preservada. Use as árvores do seu terreno.'); return false; }
   const y = height(it.x, it.z); touch(it); const dead = hit(it, dmg, it.x - x, it.z - z);
   if (it.type === 'rock') { FX.debris(it.x, y + .5, it.z, '#a8a297', 7); sfx('stone'); } else if (it.type === 'bush') { FX.debris(it.x, y + .5, it.z, '#5f9134', 7); sfx('leaf'); } else { FX.debris(it.x, y + .8, it.z, '#c89a63', 6); sfx('chop'); }

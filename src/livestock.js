@@ -30,22 +30,31 @@ const PENS = {
   aprisco: { name: 'Aprisco', N: 4.8, cap: 6, level: 3, W: 6, dp: 2.6, desc: 'Abrigo para até 6 cabras e ovelhas', st: [[0, 20], [30, 0], [24, 0], [16, 8], [10, 0, 180]], xp: 220 },
   curral: { name: 'Curral', N: 5.8, cap: 5, level: 3, W: 8.4, dp: 3.4, desc: 'Abrigo para até 5 vacas', st: [[0, 26], [40, 0], [34, 0], [20, 14, 100], [12, 0, 250]], xp: 300 },
   estabulo: { name: 'Estábulo', N: 5.8, cap: 4, level: 3, W: 9.6, dp: 4.2, desc: 'Baias para até 4 cavalos e burros', st: [[0, 34], [46, 0], [44, 0], [24, 18, 200], [16, 0, 350]], xp: 380 },
+  haras: { name: 'Haras', N: 9, cap: 12, level: 4, W: 15, dp: 4.6, desc: 'Até 12 cavalos e burros. Eles valem 35% mais e têm potros mais rápido', st: [[0, 60, 600], [80, 0, 900], [90, 0, 1200], [50, 40, 1500], [30, 0, 1800]], xp: 900 },
 };
 const STN = ['Fundação', 'Cercado', 'Paredes', 'Telhado', 'Acabamento'];
-for (const [k, p] of Object.entries(PENS)) { const b = -p.N + .35, h = p.W / 2; BUILDINGS[k] = { name: p.name, w: 2 * p.N + .4, d: 2 * p.N + .4, xp: p.xp, level: p.level, desc: p.desc, pen: p, cap: p.cap, fence: p.N, stages: p.st.map(([madeira, pedra, rs = 0], i) => ({ name: STN[i], madeira, pedra, rs })), solid: [[0, 1.2, b, h, 1.2, .08], [-h, 1.2, b + p.dp / 2, .08, 1.2, p.dp / 2], [h, 1.2, b + p.dp / 2, .08, 1.2, p.dp / 2], [p.N - 1.4, .4, .4, .3, .4, p.N < 4 ? .65 : 1.2], ...(k === 'cercadinho' ? [] : [[-(p.N - 1.3), .3, .6, .45, .3, .45]])] }; }
+for (const [k, p] of Object.entries(PENS)) { const b = -p.N + .35, h = p.W / 2; BUILDINGS[k] = { name: p.name, w: 2 * p.N + .4, d: 2 * p.N + .4, xp: p.xp, level: p.level, desc: p.desc, pen: p, cap: p.cap, fence: p.N, stages: p.st.map(([madeira, pedra, rs = 0], i) => ({ name: STN[i], madeira, pedra, rs })), solid: [[0, 1.2, b, h, 1.2, .08], [-h, 1.2, b + p.dp / 2, .08, 1.2, p.dp / 2], [h, 1.2, b + p.dp / 2, .08, 1.2, p.dp / 2], [p.N - 1.4, .4, .4, .3, .4, p.N < 4 ? .65 : 1.2], ...(k === 'haras' ? [[p.N - 1.4, .4, 4, .3, .4, 1.2]] : []), ...(k === 'cercadinho' ? [] : [[-(p.N - 1.3), .3, .6, .45, .3, .45]])] }; }
 export const pens = () => list.filter(b => def(b).pen); const herd = b => (b.data.an ||= []);
 export const animals = () => pens().flatMap(b => b.data.an || []);
-export const penFor = k => list.find(b => b.type === SPECIES[k].pen && b.done && herd(b).length < def(b).cap);
+/** abrigos que servem para a espécie; cavalos e burros também moram no haras */
+export const homesOf = k => SPECIES[k].ride ? ['haras', 'estabulo'] : [SPECIES[k].pen];
+export const penFor = (k, not) => homesOf(k).map(t => list.find(b => b !== not && b.type === t && b.done && herd(b).length < def(b).cap)).find(Boolean);
+export function movePen(b, h) { const q = penFor(h.k, b); if (!q || h === G.mount) return; herd(b).splice(herd(b).indexOf(h), 1); h.out = null; herd(q).push(h); h._x = spot(q, h.k); h._t = spot(q, h.k); h._st = 'idle'; q.data.feed ||= 40; q.data.drink ??= 60; sfx(SPECIES[h.k].snd || 'pop'); emit('toast', { t: `${h.name} foi para: ${def(q).name.toLowerCase()}` }); emit('save'); }
+/* cada bicho com o seu cocho; a ração dentro dele sobe e desce com o nível */
+export const TROUGH = { galinheiro: ['galinha', 'comedouro das galinhas'], cercadinho: ['pato', 'comedouro dos patos e coelhos'], chiqueiro: ['porco', 'cocho dos porcos'], aprisco: ['ovelha', 'cocho das ovelhas e cabras'], curral: ['vaca', 'cocho das vacas'], estabulo: ['cavalo', 'cocho dos cavalos'], haras: ['cavalo', 'cocho dos cavalos'] };
+export const troughAt = b => { const N = def(b).pen?.N; return N ? [N - 1.4, .4] : [1.7, 1.2]; };
+function trough(b) { const [k] = TROUGH[b.type], [x, z] = troughAt(b), n = b.type === 'haras' ? 2 : b.type === 'galinheiro' ? b.data.lvl || 1 : 1; b._fill = []; b._tr = b.obj; for (let i = 0; i < n; i++) { const zz = z + i * (b.type === 'haras' ? 3.6 : 1.15); for (const m of ['cocho_', 'racao_']) { const o = model('cochos', m + k); o.position.set(x, 0, zz); b.obj.add(o); if (m === 'racao_') b._fill.push(o); } } }
+function troughs() { for (const b of list) { if (!TROUGH[b.type] || !b.done) continue; if (b._tr !== b.obj) trough(b); const f = clamp((b.data.feed || 0) / 100, 0, 1); for (const o of b._fill) { o.visible = f > .03; o.scale.y = .45 + .55 * f; } } }
 let scene, uid = 1; export const pets = [];
 const toW = (b, x, z) => { const c = Math.cos(b.ry), s = Math.sin(b.ry); return [b.x + x * c + z * s, b.z - x * s + z * c]; };
 const toL = (b, wx, wz) => { const dx = wx - b.x, dz = wz - b.z, c = Math.cos(b.ry), s = Math.sin(b.ry); return [dx * c - dz * s, dx * s + dz * c]; };
 const spot = (b, k) => { const P = def(b).pen, n = P.N; if (k === 'pato' && Math.random() < .5) { const a = Math.random() * 6.3, r = Math.random() * .85; return [-1.35 + Math.cos(a) * r, 1 + Math.sin(a) * r]; } const z0 = -n + P.dp + .8; return [(Math.random() - .5) * 2 * (n - 2.1), z0 + Math.random() * (n - 1 - z0)]; };
-const bed = (b, i) => { const P = def(b).pen, m = P.W > 5 ? 4 : 3; return [-P.W / 2 + P.W * (i % m + .5) / m, -P.N + .35 + P.dp * (i < m ? .5 : .85)]; };
+const bed = (b, i) => { const P = def(b).pen, m = P.W > 12 ? 6 : P.W > 5 ? 4 : 3; return [-P.W / 2 + P.W * (i % m + .5) / m, -P.N + .35 + P.dp * (i < m ? .5 : .85)]; };
 function mesh(h) { const o = model('bicho_' + h.k), p = {}; o.traverse(n => { if (n.name) p[n.name.replace(/_.*/, '')] ||= n; }); h._o = o; h._p = p; if (h._tag) untag(h); h._a = Math.random() * 6; h._ry ??= Math.random() * 6; h._st = 'idle'; h._w = Math.random() * 3; h._sp = 0; if (p.sela) p.sela.visible = !!h.sela; scene.add(o); return o; }
 export function initLivestock(s) { scene = s; }
 export function addAnimal(b, k, o) { const used = herd(b).map(h => h.name), h = { id: uid++, k, name: NAMES[k].find(n => !used.includes(n)) || `${NAMES[k][0]} ${used.length}`, food: 80, water: 80, mood: 70, prod: Math.random() * .3, age: 1, fat: 0, ...o }; herd(b).push(h); h._x = spot(b, k); h._t = spot(b, k); mesh(h); return h; }
 export function buyAnimal(k) { const b = penFor(k); if (!b) return false; const h = addAnimal(b, k, SPECIES[k].ride ? { sela: 1 } : {}); b.data.feed ||= 40; b.data.drink ??= 60; sfx(SPECIES[k].snd || 'pop'); emit('animal', k); emit('toast', { t: `${h.name} já está no ${def(b).name.toLowerCase()}` }); }
-export const worth = h => { const S = SPECIES[h.k]; return Math.round(S.price * (h.age >= 1 ? .8 : .4) * (.55 + h.mood / 220) * (S.grow ? 1 + h.fat * 1.2 : 1)); };
+export const worth = h => { const S = SPECIES[h.k]; return Math.round(S.price * (h.age >= 1 ? .8 : .4) * (.55 + h.mood / 220) * (list.some(b => b.type === 'haras' && herd(b).includes(h)) ? 1.35 : 1) * (S.grow ? 1 + h.fat * 1.2 : 1)); };
 export function sellAnimal(b, h) { if (h === G.mount) return; herd(b).splice(herd(b).indexOf(h), 1); scene.remove(h._o); untag(h); G.eco.earn(worth(h)); }
 export function loadPen(b) { for (const h of herd(b)) { h._o && scene.remove(h._o); uid = Math.max(uid, h.id + 1); h._x = spot(b, h.k); h._t = spot(b, h.k); mesh(h); } }
 on('moved', b => { if (def(b).pen) loadPen(b); }); on('unbuild', b => { for (const h of b.data.an || []) { h._o && scene.remove(h._o); untag(h); } });
@@ -71,20 +80,21 @@ const TALL = { vaca: 1.75, cavalo: 2.25, burro: 1.8, porco: .95, ovelha: 1.25, c
 G.nearAnimal = (b, x, z) => {
   let q = null, m = 9; for (const h of herd(b)) { if (h.out || h === G.mount) continue; const [ax, az] = toW(b, ...h._x), d = Math.hypot(ax - x, az - z) - HALF_L[h.k]; if (d < 1.15 && d < m) { m = d; q = h; } } if (!q) return null; const h = q, S = SPECIES[h.k], stop = () => { h._st = 'look'; h._w = 2.5; }; 
   if (h.ready) return { d: m, label: `${MILK[h.k]} ${h.name} (segure)`, prog: h._mk || 0, anim: 'sow', at: { x: h._o.position.x, z: h._o.position.z }, hold: dt => { stop(); h._mk = (h._mk || 0) + dt / 1.5; if ((h._ms = (h._ms || 0) - dt) < 0) { h._ms = .32; sfx(h.k === 'ovelha' ? 'cut' : 'water', .5); } if (h._mk >= 1) { h._mk = 0; const g = give(S.prod, h.ready, [G.px, G.pz]); h.ready -= g; if (g) { h.mood = Math.min(100, h.mood + 4); sfx('pop'); emit('goods', g); } } } };
-  const f = foodOf(b); if (h.food < 70 && f) return { d: m, label: `Dar ${ITEMS[f].name.toLowerCase()} na mão: ${h.name}`, act: () => { stop(); if (!take(f, f === 'milho' ? 1 : 2)) return; h.food = Math.min(100, h.food + 35); h.mood = Math.min(100, h.mood + 6); h._love = 1.4; h._st = 'eat'; h._w = 1.6; sfx('eat'); emit('feed'); } };
+  const f = foodOf(b); if (h.food < 70 && f) return { d: m, label: `Dar ${ITEMS[f].name.toLowerCase()} na mão: ${h.name}`, act: () => { stop(); if (!take(f, f === 'palha' ? 2 : 1)) return; h.food = Math.min(100, h.food + 35); h.mood = Math.min(100, h.mood + 6); h._love = 1.4; h._st = 'eat'; h._w = 1.6; sfx('eat'); emit('feed'); } };
   if (h.pet !== G.day) return { d: m, label: `Fazer carinho: ${h.name}`, act: () => { stop(); h.pet = G.day; h.mood = Math.min(100, h.mood + 18); h.prod = Math.min(1, h.prod + .2); h._love = 2; if (S.snd) sfx(S.snd, .6); G.prog.add(2); } }; return null;
 };
-const RATION = { palha: 3, milho: 8 }; export const foodOf = b => (['cercadinho', 'chiqueiro'].includes(b.type) ? ['milho', 'palha'] : ['palha', 'milho']).find(k => inv[k] > (k === 'milho' ? 0 : 3));
+const RATION = { palha: 3, milho: 8, trigo: 9 }, DIET = { cercadinho: ['milho', 'trigo', 'palha'], chiqueiro: ['milho', 'palha'], aprisco: ['palha', 'trigo', 'milho'], curral: ['palha', 'trigo', 'milho'], estabulo: ['trigo', 'palha', 'milho'], haras: ['trigo', 'palha', 'milho'] };
+export const dietOf = b => DIET[b.type]; export const foodOf = b => DIET[b.type].find(k => inv[k] > (k === 'palha' ? 3 : 0));
 export const goods = b => Object.values(b.data.goods || {}).reduce((a, n) => a + n, 0) + (b.data.an || []).reduce((a, h) => a + (h.ready || 0), 0);
 // leite e lã ficam no animal até você (ou o tratador) tirar
 const MILK = { vaca: 'Ordenhar', cabra: 'Ordenhar', ovelha: 'Tosquiar' };
 export function collect(b) { let n = 0; for (const h of herd(b)) if (h.ready) { const g = give(SPECIES[h.k].prod, h.ready, [b.x, b.z]); h.ready -= g; n += g; } for (const k in b.data.goods || {}) { const g = give(k, b.data.goods[k], [b.x, b.z]); b.data.goods[k] -= g; n += g; if (b.data.goods[k] <= 0) delete b.data.goods[k]; } if (n) { sfx('pop'); emit('goods', n); } return n; }
-export function feedPen(b) { const k = foodOf(b); if (!k) return false; const n = Math.min(inv[k], Math.ceil((100 - (b.data.feed || 0)) / RATION[k]), k === 'milho' ? 8 : 20); if (n <= 0) return false; take(k, n); b.data.feed = Math.min(100, (b.data.feed || 0) + n * RATION[k]); emit('feed'); return true; }
+export function feedPen(b) { const k = foodOf(b); if (!k) return false; const n = Math.min(inv[k], Math.ceil((100 - (b.data.feed || 0)) / RATION[k]), k === 'palha' ? 20 : 8); if (n <= 0) return false; take(k, n); b.data.feed = Math.min(100, (b.data.feed || 0) + n * RATION[k]); emit('feed'); return true; }
 export const penJob = b => { if (!herd(b).length) return null; const d = b.data; return goods(b) ? 'produtos' : (d.feed || 0) < 50 && foodOf(b) ? 'racao' : (d.drink || 0) < 50 ? 'agua' : null; };
 G.penAction = (b, lx, lz) => {
   const na = lx !== undefined && G.nearAnimal(b, G.px, G.pz); if (na) return na;
   const d = b.data, n = goods(b), D = def(b); if (n) { const k = Object.keys(d.goods || {})[0] || SPECIES[herd(b).find(h => h.ready).k].prod; return { label: `Recolher ${ITEMS[k].name.toLowerCase()} (${n})`, act: () => collect(b) }; }
-  if (herd(b).length && (d.feed || 0) < 60 && foodOf(b)) return { label: `Pôr ${ITEMS[foodOf(b)].name.toLowerCase()} no cocho`, act: () => { feedPen(b); sfx('sow'); } };
+  if (herd(b).length && (d.feed || 0) < 60 && foodOf(b)) return { label: `Pôr ${ITEMS[foodOf(b)].name.toLowerCase()} no ${TROUGH[b.type][1]}`, act: () => { feedPen(b); sfx('sow'); } };
   if (herd(b).length && (d.drink || 0) < 60 && G.water > 3) return { label: 'Encher bebedouro', act: () => { G.water = Math.max(0, G.water - 12); d.drink = 100; sfx('water'); emit('inv'); } };
   return { label: herd(b).length ? ((d.feed || 0) < 40 && !foodOf(b) ? 'Sem ração: ver opções' : 'Cuidar dos animais') : `${D.name} vazio: compre animais no mercado`, act: () => { G.penSel = b; emit('open', 'pen'); } };
 };
@@ -98,7 +108,7 @@ export function simLivestock(dt) {
       const good = h.food > 25 && h.water > 25; h.mood = clamp(h.mood + dt * (good ? .08 : -.14), 0, 100); starve(b, h, dt); if (h.age < 1) h.age = Math.min(1, h.age + dt / 520 * (good ? 1 : .3)); else if (S.grow && good) h.fat = Math.min(1, h.fat + dt / 1300);
       if (S.prod && h.age >= 1 && good) { h.prod += dt / S.every * (.45 + h.mood / 130) * dog(); if (h.prod >= 1 && MILK[h.k]) { if ((h.ready || 0) < 4) { h.prod = 0; h.ready = (h.ready || 0) + 1; } else h.prod = 1; } else if (h.prod >= 1) { h.prod = 0; d.goods ||= {}; if (goods(b) < 30) d.goods[S.prod] = (d.goods[S.prod] || 0) + 1; } }
     }
-    if (A.length < def(b).cap) for (const k in SPECIES) { const S = SPECIES[k]; if (S.pen !== b.type || A.filter(h => h.k === k && h.age >= 1 && h.mood > 72).length < 2) continue; d.br ||= {}; d.br[k] = (d.br[k] || 0) + dt / (S.breed || 1100); if (d.br[k] >= 1) { d.br[k] = 0; const h = addAnimal(b, k, { age: .05, mood: 80 }); emit('toast', { t: `Nasceu um ${S.baby}: ${h.name}` }); emit('born', k); break; } }
+    if (A.length < def(b).cap) for (const k in SPECIES) { const S = SPECIES[k]; if (!homesOf(k).includes(b.type) || A.filter(h => h.k === k && h.age >= 1 && h.mood > 72).length < 2) continue; d.br ||= {}; d.br[k] = (d.br[k] || 0) + dt / (S.breed || (b.type === 'haras' ? 650 : 1100)); if (d.br[k] >= 1) { d.br[k] = 0; const h = addAnimal(b, k, { age: .05, mood: 80 }); emit('toast', { t: `Nasceu um ${S.baby}: ${h.name}` }); emit('born', k); break; } }
   }
 }
 /* ---- movimento e animação ---- */
@@ -109,7 +119,7 @@ function anim(h, dt, sp, peck) {
   if (p.rabo) p.rabo.rotation.z = Math.sin(h._t2 * (h.k === 'cachorro' ? 13 : 1.9) + h.id) * (h.k === 'cachorro' ? .45 : .2), p.rabo.rotation.x = run ? -.7 : 0; if (p.corpo) { p.corpo.userData.y ??= p.corpo.position.y; const hop = h.k === 'coelho' ? Math.abs(Math.sin(h._a * .5)) * m * .28 : Math.abs(Math.sin(h._a)) * m * (run ? .16 : .04); p.corpo.position.y = p.corpo.userData.y + hop; p.corpo.rotation.x = run ? Math.sin(h._a + .6) * .07 : 0; }
 }
 export function updateLivestock(dt) {
-  simLivestock(dt); const night = G.hour > 19.5 || G.hour < 5.3;
+  simLivestock(dt); troughs(); const night = G.hour > 19.5 || G.hour < 5.3;
   for (const b of list) {
     const P = def(b).pen; if (!P || !b.done) continue; const dd = Math.hypot(b.x - G.px, b.z - G.pz), far = dd > (G.low ? 48 : 80); herd(b).forEach((h, i) => {
       const o = h._o; if (!o) return; if (h === G.mount) { untag(h); return; } const S = SPECIES[h.k], sc = S.size * (.42 + .58 * h.age) * (1 + h.fat * .16);
@@ -120,7 +130,7 @@ export function updateLivestock(dt) {
       if (inPen && !night && !['look', 'eat'].includes(h._st) && pd < 7 && pd > R + 1.1 && h.food < 70 && foodOf(b)) { h._st = 'walk'; h._t = [me[0], me[1]]; h._go = 'look'; h._come = 1; } else if (h._come) { h._come = 0; h._st = 'look'; h._w = 2; }
       const dx = h._t[0] - h._x[0], dz = h._t[1] - h._x[1], l = Math.hypot(dx, dz); let want = 0; const reach = h._come ? R + 1 : .15;
       if (h._st === 'walk' || h._st === 'bed') { if (l > reach) { const a = Math.atan2(dx, dz), off = Math.abs(angDiff(h._ry, a)); h._ry += angDiff(h._ry, a) * Math.min(1, dt * (R > .5 ? 2.6 : 5)); want = S.v * (h.k === 'coelho' ? 1.2 : 1) * (h._come ? 1.7 : 1) * (off > 1.2 ? .25 : 1); if ((h._lt = (h._lt || 0) + dt) > 16) { h._lt = 0; h._t = night ? bed(b, i) : spot(b, h.k); } } else if (h._st === 'walk') { h._lt = 0; h._st = h._go || (Math.random() < .6 ? 'peck' : 'idle'); h._go = null; h._w = 2 + Math.random() * 5; } }
-      else if (h._w < 0) { h._st = 'walk'; const n = P.N; if (Math.random() < (h.food < 70 ? .7 : .22) && b.data.feed > 0) { h._t = [n - 2.0 - (S.size > .9 && n > 4 ? .75 : 0), .4 + (Math.random() - .5) * (n < 4 ? .8 : 1.9)]; h._go = 'trough'; } else h._t = spot(b, h.k); if (dd < 16 && S.snd && Math.random() < .3) sfx(S.snd, clamp(1 - dd / 18, 0, .7)); }
+      else if (h._w < 0) { h._st = 'walk'; const n = P.N; if (Math.random() < (h.food < 70 ? .7 : .22) && b.data.feed > 0) { h._t = [n - 2.0 - (S.size > .9 && n > 4 ? .75 : 0), .4 + (b.type === 'haras' && Math.random() < .5 ? 3.6 : 0) + (Math.random() - .5) * (n < 4 ? .8 : 1.9)]; h._go = 'trough'; } else h._t = spot(b, h.k); if (dd < 16 && S.snd && Math.random() < .3) sfx(S.snd, clamp(1 - dd / 18, 0, .7)); }
       h._v = damp(h._v || 0, want, 4, dt); if (h._v > .03) { const s = Math.min(h._v * dt, Math.max(.001, l)); h._x[0] += Math.sin(h._ry) * s; h._x[1] += Math.cos(h._ry) * s; sp = h._v; }
       if (h._st === 'look' || h._st === 'eat') h._ry += angDiff(h._ry, Math.atan2(me[0] - h._x[0], me[1] - h._x[1])) * Math.min(1, dt * 4);
       // não atravessa cocho, bebedouro, você nem os outros

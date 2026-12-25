@@ -39,7 +39,11 @@ export const LOTS = [
   { id: 0, name: 'Sítio do Começo', x0: -26, x1: 26, z0: -26, z1: 26, price: 0, level: 1, trees: 16, bushes: 22, rocks: 13, weeds: .93, fert: 1, soil: 'Solo comum', gateX: 0 },
   { id: 1, name: 'Várzea do Riacho', x0: 32, x1: 80, z0: -26, z1: 26, price: 1500, level: 1, trees: 9, bushes: 14, rocks: 5, weeds: .96, fert: 1.35, soil: 'Solo fértil, colheita 35% maior', gateX: 56 },
   { id: 2, name: 'Morro das Pedras', x0: -82, x1: -32, z0: -26, z1: 26, price: 3200, level: 2, trees: 20, bushes: 18, rocks: 42, weeds: .8, fert: .85, soil: 'Muita pedra e madeira, solo fraco', gateX: -57 },
+  { id: 3, name: 'Fazenda Boa Vista', x0: -74, x1: -22, z0: 45, z1: 91, price: 6500, level: 3, trees: 12, bushes: 0, rocks: 12, weeds: .9, fert: 1.15, soil: 'Campo aberto, bom para gado e celeiros', gateX: -48, south: 1 },
+  { id: 4, name: 'Campo Grande', x0: 50, x1: 98, z0: 45, z1: 91, price: 12000, level: 4, trees: 8, bushes: 0, rocks: 8, weeds: .9, fert: 1.5, soil: 'Terra roxa, colheita 50% maior', gateX: 74, south: 1 },
 ];
 export const lotAt = (x, z, m = 0) => LOTS.find(l => x >= l.x0 + m && x <= l.x1 - m && z >= l.z0 + m && z <= l.z1 - m) || null;
+/** faixa livre em frente à porteira; os terrenos do sul têm a entrada do outro lado */
+export const gateway = (l, x, z, w = 2.2, d = 5) => Math.abs(x - l.gateX) < w && (l.south ? z < l.z0 + d : z > l.z1 - d);
 export const ownedAt = (x, z, m = 0) => { const l = lotAt(x, z, m); return l && l.owned ? l : null; };
 export const MARKET = { x: 16, z: 50 };

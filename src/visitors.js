@@ -30,25 +30,35 @@ export function spawnVisitor(force) {
   const l = LOTS[0], [n, look] = pick(FOLK), p = G.makePerson(look); scene.add(p.obj); const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: mark, depthTest: false })); m.scale.setScalar(.6); m.position.y = 2.25; p.obj.add(m);
   v = { name: n, p, m, x: l.gateX + (Math.random() - .5) * 2, z: 33, ry: Math.PI, st: 'vem', t: 0, ...offer(), ...force }; sfx('whistle', .5); emit('toast', { t: `${n} chegou ao sítio e quer falar com você` });
 }
-const leave = () => { if (v) { v.st = 'vai'; v.t = 0; v.m.visible = false; } };
-export function answer(i) {
-  const o = v; if (!o || o.st === 'vai') return ''; let t = 'Tudo bem, fica para a próxima!';
-  if (o.kind === 'prosa') { t = o.ans[i][1]; G.prog.add(8); if (Math.random() < .4) { const [k, n] = pick(GIFT); if (give(k, n)) t += ` Trouxe ${qtd(k, n)} para você.`; } }
+/* consideração: cresce a cada ajuda ou negócio e melhora o que a pessoa paga (até 25% a mais) */
+G.friends = {}; export const friend = n => G.friends[n] || 0; const like = (n, q) => { G.friends[n] = clamp(friend(n) + q, 0, 100); };
+const leave = again => { if (v) { v.st = 'vai'; v.t = 0; v.m.visible = false; v.again = !!again; } };
+/** quanto a pessoa paga por q unidades: levar menos do que pediu rende um pouco menos */
+export const payFor = (o, q) => { const f = o.kind === 'venda' ? 1 : (1 + friend(o.name) / 400) * (q < o.n ? .85 : 1); return Math.max(1, Math.round((o.kind === 'favor' ? (o.n * ITEMS[o.k].price * 2.2 + 25) : o.pay) * q / o.n * f)); };
+export function answer(i, q) {
+  const o = G.visit; if (!o || o.reply) return ''; let t = 'Tudo bem. Se mudar de ideia, é só me chamar!', again = 1; q = q || o.n;
+  if (o.kind === 'prosa') { const a = o.ans[i]; t = a[1]; again = 1; if (a[2]) { a[2](); if (!t) return ''; } if (!o.talked) { o.talked = 1; G.prog.add(o.free ? 2 : 8); like(o.name, 4); if (!o.free && Math.random() < .4) { const [k, n] = pick(GIFT); if (give(k, n)) t += ` Trouxe ${qtd(k, n)} para você.`; } } }
   else if (i === 0) {
-    if (o.kind === 'compra') { if (!take(o.k, o.n)) return sfx('error'), ''; eco.earn(o.pay); G.prog.add(12); t = 'Negócio fechado! Produto de primeira.'; }
-    if (o.kind === 'venda') { if (!eco.spend(o.pay)) return ''; give(o.k, o.n, [o.x, o.z]); t = 'Bom negócio! Até a próxima.'; }
-    if (o.kind === 'favor') { if (!take(o.k, o.n)) return sfx('error'), ''; const r = Math.round(o.n * ITEMS[o.k].price * 2.2 + 25); eco.earn(r); G.prog.add(25); t = `Você salvou meu dia! Fique com ${money(r)}, eu insisto.`; }
+    const pay = payFor(o, q), all = q >= o.n;
+    if (o.kind === 'venda') { if (!eco.spend(pay)) return ''; give(o.k, q, [o.x, o.z]); like(o.name, all ? 6 : 3); t = 'Bom negócio! Até a próxima.'; }
+    else { if (!take(o.k, q)) return sfx('error'), ''; eco.earn(pay); emit('sold', { k: o.k, n: q, v: pay }); G.prog.add(Math.ceil((o.kind === 'favor' ? 25 : 12) * q / o.n)); like(o.name, Math.max(2, Math.round((o.kind === 'favor' ? 15 : 10) * q / o.n * (all ? 1 : .7)))); t = o.kind === 'favor' ? (all ? `Você salvou meu dia! Fique com ${money(pay)}, eu insisto.` : `Já ajuda bastante! Fique com ${money(pay)}.`) : all ? 'Negócio fechado! Produto de primeira.' : `Levo ${q} então, obrigado!`; }
+    if (all) again = 0; else { o.pay = Math.round(o.pay ? o.pay * (o.n - q) / o.n : 0); o.n -= q; t += ` Se arrumar mais ${qtd(o.k, o.n)}, me chame antes de eu ir.`; if (o.kind !== 'venda') o.text = `Ainda preciso de ${qtd(o.k, o.n)}. Conseguiu?`; else o.text = `Ainda tenho ${qtd(o.k, o.n)}. Quer levar?`; }
     FX.confetti(o.x, height(o.x, o.z) + 2, o.z);
   }
-  o.reply = t; emit('visited', o.kind); leave(); return t;
+  o.reply = t; if (o === v) { emit('visited', o.kind); leave(again); if (!again) { v.kind = 'prosa'; v.ans = null; v.again = true; } } return t;
 }
-export const canAnswer = () => !v || !['compra', 'favor'].includes(v.kind) || inv[v.k] >= v.n;
-export function visitAction(x, z) { if (!v || v.st === 'vai') return null; const d = Math.hypot(v.x - x, v.z - z); return d < 2.8 ? { d: .15, label: `Falar com ${v.name}`, act: () => { G.visit = v; emit('open', 'visita'); } } : null; }
+/** fala com quem está por perto, mesmo quem já está indo embora: dá para mudar de ideia */
+export function visitAction(x, z) {
+  if (!v || (v.st === 'vai' && !v.again)) return null; const d = Math.hypot(v.x - x, v.z - z); if (d > 3) return null; const back = v.st === 'vai';
+  return { d: .15, label: back && v.kind !== 'prosa' ? `Mudar de ideia: ${v.name}` : `Falar com ${v.name}`, act: () => { if (back) { v.st = 'vem'; v.t = 55; v.m.visible = v.kind !== 'prosa'; } v.reply = null; if (!v.ans && v.kind === 'prosa') { const c = pick(CHATS); v.text = c[0]; v.ans = c[1]; } G.visit = v; emit('open', 'visita'); } };
+}
+/** conversa com qualquer pessoa: funcionários e gente da vila */
+export function chatWith(name, text, ans) { if (!text) { const c = pick(CHATS); text = c[0]; ans = c[1]; } G.visit = { free: 1, name, kind: 'prosa', text, ans }; emit('open', 'visita'); }
 export function updateVisitors(dt) {
   if (!v) { const ok = G.mode === 'play' && G.hour > 7 && G.hour < 17.5 && !G.inside && !G.vehicle.driving && LOTS[0].owned && Math.abs(G.px - LOTS[0].gateX) < 60 && G.pz < 40; if (ok && (wait -= dt) < 0) { wait = 110 + Math.random() * 130; spawnVisitor(); } return; }
   const o = v.p.obj; v.t += dt; let sp = 0; const d = Math.hypot(G.px - v.x, G.pz - v.z), l = LOTS[0]; let g = null;
-  if (v.st === 'vem') g = v.z > 25 ? [l.gateX, 24] : d > 2.4 && !G.inside ? [G.px, G.pz] : null; else g = v.z < 24 ? [l.gateX, 25] : [l.gateX - 14, 35];
-  if (g) { const a = Math.atan2(g[0] - v.x, g[1] - v.z); let go = a; for (const q of [0, .6, -.6, 1.2, -1.2, 1.9, -1.9]) { const c = cell(v.x + Math.sin(a + q) * 1.1, v.z + Math.cos(a + q) * 1.1); if (c < 0 || !blocked[c]) { go = a + q; break; } } sp = v.st === 'vem' ? clamp(1 + d * .35, 2, 4.2) : 2.4; v.x += Math.sin(go) * sp * dt; v.z += Math.cos(go) * sp * dt; v.ry += angDiff(v.ry, go) * Math.min(1, dt * 7); } else v.ry += angDiff(v.ry, Math.atan2(G.px - v.x, G.pz - v.z)) * Math.min(1, dt * 6);
+  if (v.st === 'vem') g = v.z > 25 ? [l.gateX, 24] : d > 2.4 && !G.inside ? [G.px, G.pz] : null; else g = v.again && d < 3.2 ? null : v.z < 24 ? [l.gateX, 25] : [l.gateX - 14, 35];
+  if (g) { const a = Math.atan2(g[0] - v.x, g[1] - v.z); let go = a; for (const q of [0, .6, -.6, 1.2, -1.2, 1.9, -1.9]) { const c = cell(v.x + Math.sin(a + q) * 1.1, v.z + Math.cos(a + q) * 1.1); if (c < 0 || !blocked[c]) { go = a + q; break; } } sp = v.st === 'vem' ? clamp(1 + d * .35, 2, 4.2) : v.again ? 1.5 : 2.4; v.x += Math.sin(go) * sp * dt; v.z += Math.cos(go) * sp * dt; v.ry += angDiff(v.ry, go) * Math.min(1, dt * 7); } else v.ry += angDiff(v.ry, Math.atan2(G.px - v.x, G.pz - v.z)) * Math.min(1, dt * 6);
   o.visible = d < 90; o.position.set(v.x, height(v.x, v.z), v.z); o.rotation.y = v.ry; { const q = G.near(o.position); v.m.scale.setScalar(.55 * q); v.m.position.y = 1.98 + .27 * q + Math.sin(v.t * 4) * .05; v.m.material.opacity = G.indoor ? 0 : 1; } v.p.pose(sp ? 'walk' : 'idle', dt, sp);
-  if (v.st === 'vem' && v.t > 100 && G.mode === 'play') { emit('toast', { t: `${v.name} cansou de esperar e foi embora` }); leave(); } if (v.st === 'vai' && (v.t > 40 || v.z > 34)) { scene.remove(o); v = null; }
+  if (v.st === 'vem' && v.t > 100 && G.mode === 'play') { emit('toast', { t: `${v.name} cansou de esperar e foi embora` }); leave(1); } if (v.st === 'vai' && (v.t > 70 || v.z > 34) && !(G.mode === 'panel' && G.visit === v)) { scene.remove(o); v = null; }
 }

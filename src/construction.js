@@ -1,12 +1,12 @@
 // ConstructionSystem: posicionamento livre, validação, obra por etapas, trabalhadores, mover e demolir.
 import * as THREE from 'three';
-import { G, emit, cell, cellsIn, cellsRect, cellX, cellZ, ownedAt, clamp, damp, HALF, money } from './core.js';
+import { G, emit, cell, cellsIn, cellsRect, cellX, cellZ, ownedAt, clamp, damp, HALF, money, gateway } from './core.js';
 import { model, MAT } from './assets.js';
 import { height, paintCell, flattenRect } from './terrain.js';
 import { veg, setBare, items } from './vegetation.js';
 import { soil, crops, blocked, untill, water } from './farming.js';
 import { fixedBox, fixedRamp, fixedCyl, drop } from './physics.js';
-import { inv, take, give, waterCap } from './inventory.js';
+import { inv, take, give, waterCap, STORES } from './inventory.js';
 import * as FX from './effects.js';
 import { sfx } from './audio.js';
 
@@ -33,6 +33,12 @@ BUILDINGS.sobrado = { name: 'Sobrado', w: 11, d: 10.8, tier: 2, level: 3, xp: 70
 BUILDINGS.mansao = { name: 'Mansão', w: 18.2, d: 16, tier: 3, level: 5, xp: 2500, desc: 'O sonho: piscina, piano, lareira e 3 vagas a mais de funcionário', stages: [S('Fundação', 0, 140, 2000), S('Estrutura', 120, 40, 4000), S('Paredes', 90, 130, 8000), S('Telhado', 80, 60, 7000), S('Acabamento', 50, 40, 12000)], ...big(17, 4.3, 6.6, 9, { dd: 8.6, room: 'interior_mansao', solid: [...[-4, -1.45, 1.85, 4].map(x => [x, 1.6, 6.25, .24, 1.4, .24]), ...[-4.5, 4.5].flatMap(x => [-3.2, .4, 3.8].map(z => [x, 1, z, .2, .6, .2])), [6.6, .85, 1.4, .65, .4, 1.7], [6.6, .8, -2.7, .75, .4, .75], [-5.6, .8, 2.6, 1, .35, .42], [-5.6, .8, -1.4, 1, .35, .42], [-8, 1, .6, .35, .8, 1]] }) };
 BUILDINGS.casa_velha.tier = 0; BUILDINGS.casa.tier = 1; BUILDINGS.casa.desc = 'Casa nova: 2 encomendas a mais por dia';
 BUILDINGS.aspersor = { name: 'Aspersor', w: .8, d: .8, xp: 25, level: 2, quick: true, desc: 'Rega sozinho tudo a até 5 metros', stages: [S('Montagem', 0, 3, 240)], solid: [[0, .5, 0, .12, .5, .12]], sprinkler: 5.4 };
+// armazéns de um produto só
+const store = (k, name, w, level, xp, st, solid) => { BUILDINGS[k] = { name, w, d: w - (w > 5 ? 1.4 : 0), xp, level, desc: `Guarda ${STORES[k].cap} de ${STORES[k].txt}, fora do estoque geral`, stages: ['Fundação', 'Estrutura', 'Paredes', 'Telhado', 'Acabamento'].map((n, i) => S(n, ...st[i])), solid, store: 1 }; };
+store('paiol', 'Paiol de palha', 6.8, 2, 200, [[0, 14], [26, 0], [24, 0], [18, 0, 80], [10, 0, 120]], [[0, 1.5, -1.15, 3.1, 1.5, 1.15], [-2.1, .7, 1.1, .5, .7, .6], [1.9, .7, 1, .5, .7, .6]]);
+store('silo_milho', 'Silo de milho', 4.6, 2, 260, [[0, 26], [14, 0, 150], [0, 10, 500], [0, 0, 350], [0, 0, 300]], [[0, 3, 0, 1.6, 3, 1.6]]);
+store('silo_trigo', 'Silo de trigo', 4.6, 3, 320, [[0, 28], [16, 0, 200], [0, 12, 700], [0, 0, 450], [0, 0, 350]], [[0, 3, 0, 1.6, 3, 1.6]]);
+store('deposito', 'Depósito da colheita', 6.4, 4, 420, [[0, 30], [30, 0, 200], [36, 0, 400], [20, 14, 400], [12, 0, 500]], [[0, 1.6, 0, 2.85, 1.6, 2.25], [1.8, .5, 2.75, .9, .5, .3]]);
 export const HOMES = ['casa_velha', 'casa', 'sobrado', 'mansao'];
 /** a melhor casa pronta (é onde a família mora) e o nível dela: 0 antiga, 1 casa, 2 sobrado, 3 mansão */
 export const bestHome = () => list.reduce((a, b) => b.done && def(b).tier !== undefined && (!a || def(b).tier > def(a).tier) ? b : a, null); export const homeTier = () => { const h = bestHome(); return h ? def(h).tier : 0; }; G.homeTier = homeTier;
@@ -65,10 +71,10 @@ export function removeBuilding(b) { scene.remove(b.obj); b.cols.forEach(drop); l
 const corners = (d, x, z, ry) => [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => { const u = a * d.w / 2, v = b * d.d / 2, c = Math.cos(ry), s = Math.sin(ry); return [x + u * c + v * s, z - u * s + v * c]; });
 function overlap(A, B) { for (const P of [A, B]) for (let i = 0; i < 2; i++) { const nx = P[i + 1][1] - P[i][1], nz = P[i][0] - P[i + 1][0]; const pr = Q => Q.map(q => q[0] * nx + q[1] * nz); const a = pr(A), b = pr(B); if (Math.max(...a) <= Math.min(...b) + 1e-3 || Math.max(...b) <= Math.min(...a) + 1e-3) return false; } return true; }
 export function validate(type, x, z, ry, ignore, D = ignore ? def(ignore) : BUILDINGS[type]) {
-  const C = corners(D, x, z, ry), l = ownedAt(x, z); if (!l || C.some(([u, v]) => ownedAt(u, v) !== l)) return 'Fora do seu terreno';
+  const C = corners(D, x, z, ry), l = ownedAt(x, z); if (!l || C.some(([u, v]) => ownedAt(u, v) !== l)) return 'Fora do seu terreno'; if (type === 'celeiro' && list.filter(b => b !== ignore && b.type === type && ownedAt(b.x, b.z) === l).length >= 2) return 'Este terreno já tem 2 celeiros. Use outro terreno';
   for (const b of list) if (b !== ignore && overlap(corners({ w: D.w - (D.quick ? .3 : 0), d: D.d }, x, z, ry), corners(def(b), b.x, b.z, b.ry))) return 'Em cima de outra construção';
   for (const it of items) if (it.alive && it.lot === l.id) { const dx = it.x - x, dz = it.z - z, u = dx * Math.cos(ry) - dz * Math.sin(ry), v = dx * Math.sin(ry) + dz * Math.cos(ry); if (Math.abs(u) < D.w / 2 + .4 && Math.abs(v) < D.d / 2 + .4) return { tree: 'Há uma árvore no caminho', rock: 'Há uma pedra no caminho', bush: 'Há um arbusto no caminho', stump: 'Há um toco no caminho' }[it.type]; }
-  let w = 0, cr = false, lo = 99, hi = -99, road = false; cellsRect(x, z, ry, D.w / 2, D.d / 2, (c, u, v) => { if (veg[c]) w++; if (crops.has(c)) cr = true; const h = height(u, v); lo = Math.min(lo, h); hi = Math.max(hi, h); if (Math.abs(u - l.gateX) < 2.5 && v > 20) road = true; });
+  let w = 0, cr = false, lo = 99, hi = -99, road = false; cellsRect(x, z, ry, D.w / 2, D.d / 2, (c, u, v) => { if (veg[c]) w++; if (crops.has(c)) cr = true; const h = height(u, v); lo = Math.min(lo, h); hi = Math.max(hi, h); if (gateway(l, u, v, 2.5, 6)) road = true; });
   if (w) return `Corte o mato primeiro (faltam ${w} m²)`; if (cr) return 'Há plantação aqui'; if (road) return 'Deixe a entrada livre'; if (hi - lo > .55) return 'Terreno irregular: use a grade niveladora'; return '';
 }
 // modo construção
@@ -144,6 +150,7 @@ export function interactBuildings(x, z) {
     else if (b.type === 'poco') o = { label: 'Encher regador', act: () => { G.water = waterCap(); sfx('water'); emit('inv'); emit('toast', { t: 'Regador cheio' }); }, skip: G.water >= waterCap() };
     else if (D.room) o = G.roomAction(b, lx, lz);
     else if (D.orchard) o = G.orchardAction(b); else if (D.pen) o = G.penAction(b, lx, lz);
+    else if (D.store) o = { label: `Ver ${D.name.toLowerCase()}`, act: () => emit('open', 'inv') };
     else if (b.type === 'celeiro') o = b === G.inside ? { label: G.vehicle.owned ? 'Garagem e estoque' : 'Ver estoque', far: 1.1, act: () => emit('open', G.vehicle.owned ? 'garagem' : 'inv') } : null;
     else if (b.type === 'galinheiro') o = b.data.up ? { label: 'Ampliar galinheiro (segure)', hold: dt => workUp(b, dt), prog: b.data.up } : G.coopAction(b);
     if (o && !o.skip && (!r || d < r.d)) r = { ...o, d: Math.max(d, o.far || .2), b };

@@ -1,6 +1,6 @@
 // VegetationSystem: mato por célula, árvores, arbustos, pedras e tocos, tudo instanciado.
 import * as THREE from 'three';
-import { G, HALF, N, LOTS, MARKET, rng, cell, cellX, cellZ, noise, lotAt, smooth, clamp } from './core.js';
+import { G, HALF, N, LOTS, MARKET, rng, cell, cellX, cellZ, noise, lotAt, gateway, smooth, clamp } from './core.js';
 import { parts, instanced } from './assets.js';
 import { height, riverZ, maskAt } from './terrain.js';
 import { fixedCyl, drop } from './physics.js';
@@ -42,32 +42,38 @@ function spawn(it) {
 export const HP = { tree: 5, bush: 2, rock: 4, stump: 2 };
 export function initVegetation(scene) {
   const r = rng(20260), geo = parts('mato')[0];
-  for (const l of LOTS) for (let tz = l.z0; tz < l.z1; tz += TILE) for (let tx = l.x0; tx < l.x1; tx += TILE) {
+  // os terrenos do sul usam sorteio próprio: assim nada muda de lugar nos salvamentos antigos
+  for (const l of LOTS) { const rr = l.id > 2 ? rng(777 + l.id) : r; for (let tz = l.z0; tz < l.z1; tz += TILE) for (let tx = l.x0; tx < l.x1; tx += TILE) {
     const g = geo.geo.clone(), w = Math.min(TILE, l.x1 - tx), d = Math.min(TILE, l.z1 - tz); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(tx + w / 2, 1, tz + d / 2), 10.5);
     const m = instanced(g, geo.mat, w * d); m.receiveShadow = true; m.userData.c = [tx + w / 2, tz + d / 2]; let k = 0; const ti = tiles.push(m) - 1; scene.add(m);
     for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) {
       const c = cell(tx + i + .5, tz + j + .5), x = cellX(c), z = cellZ(c); slotOf[c] = k; tileOf[c] = ti;
       col.setHSL(.17 + .08 * noise(x * .1, z * .1), .4, .5 + .3 * noise(x * .2 + 9, z * .2)); m.setColorAt(k++, col);
-      const drive = Math.abs(x - l.gateX) < 2.2 && z > 21; veg[c] = !drive && r() < l.weeds ? 1 : 0; if (drive) kill[c] = 1;
+      const drive = gateway(l, x, z); veg[c] = !drive && rr() < l.weeds ? 1 : 0; if (drive) kill[c] = 1;
       if (l.id === 0) { if (Math.hypot(x, z - 21) < 5) veg[c] = 0; if (Math.hypot(x + 9, z - 7.5) < 4.5) veg[c] = 0; if (Math.abs(x + 9) < 4.6 && Math.abs(z - 2) < 4.6) { veg[c] = 0; kill[c] = 1; } if (Math.hypot(x - 1, z - 3) < 2.2) { veg[c] = 0; if (Math.hypot(x - 1, z - 3) < 1.3) kill[c] = 1; } }
     }
-  }
-  for (const k of ['mangueira', 'ipe', 'eucalipto']) { pools[k] = new Pool(k, 90, scene, true); pools[k + '_f'] = new Pool(k + '_f', 330, scene, false); }
+  } } veg0 = veg.slice(); kill0 = kill.slice();
+  for (const k of ['mangueira', 'ipe', 'eucalipto']) { pools[k] = new Pool(k, 150, scene, true); pools[k + '_f'] = new Pool(k + '_f', 330, scene, false); }
   pools.arbusto = new Pool('arbusto', 220, scene, true); pools.pedraA = new Pool('pedraA', 90, scene, true); pools.pedraB = new Pool('pedraB', 90, scene, true); pools.toco = new Pool('toco', 120, scene, true);
   const taken = [];
   const put = (type, kind, x, z, s, lot, gap) => { for (const t of taken) if ((t[0] - x) ** 2 + (t[1] - z) ** 2 < (gap + t[2]) ** 2) return false; taken.push([x, z, gap]); const it = { id: items.length, type, kind, x, z, s, ry: r() * 6.28, r: r(), lot, hp: HP[type] }; items.push(it); return true; };
   const treeKind = () => { const v = r(); return v < .55 ? 'mangueira' : v < .78 ? 'ipe' : 'eucalipto'; };
-  for (const l of LOTS) for (const [type, n] of [['tree', l.trees], ['rock', l.rocks], ['bush', l.bushes]]) for (let k = 0, t = 0; k < n && t < 900; t++) {
+  const old = LOTS.filter(l => l.id < 3), oldAt = (x, z) => old.some(l => x >= l.x0 && x <= l.x1 && z >= l.z0 && z <= l.z1); for (const l of old) for (const [type, n] of [['tree', l.trees], ['rock', l.rocks], ['bush', l.bushes]]) for (let k = 0, t = 0; k < n && t < 900; t++) {
     const x = l.x0 + 2 + r() * (l.x1 - l.x0 - 4), z = l.z0 + 2 + r() * (l.z1 - l.z0 - 4);
     if (Math.abs(x - l.gateX) < 5 && z > 10) continue; if (l.id === 0 && (Math.hypot(x + 9, z - 3) < 8.5 || Math.hypot(x - 1, z - 3) < 3.5)) continue;
     if (put(type, type === 'tree' ? treeKind() : type === 'rock' ? (r() < .5 ? 'pedraA' : 'pedraB') : 'arbusto', x, z, type === 'tree' ? .8 + r() * .35 : .75 + r() * .5, l.id, type === 'tree' ? 1.8 : 1)) k++;
   }
   for (let k = 0, t = 0; k < 620 && t < 9000; t++) {
-    const far = t % 3 === 0, x = (r() - .5) * (far ? 420 : 236), z = (r() - .5) * (far ? 420 : 236), lot = LOTS.some(l => x > l.x0 - 3.5 && x < l.x1 + 3.5 && z > l.z0 - 3.5 && z < l.z1 + 3.5);
+    const far = t % 3 === 0, x = (r() - .5) * (far ? 420 : 236), z = (r() - .5) * (far ? 420 : 236), lot = old.some(l => x > l.x0 - 3.5 && x < l.x1 + 3.5 && z > l.z0 - 3.5 && z < l.z1 + 3.5);
     if (lot || Math.abs(z - 36.5) < 7 || (x > -7 && x < 44 && z > 38 && z < 63) || Math.abs(z - riverZ(x)) < 10 + 14 * Math.exp(-(((x - 45) / 26) ** 2)) || noise(x * .045 + 20, z * .045) < .42) continue;
     if (Math.max(Math.abs(x), Math.abs(z)) > 119) { if (x * x + z * z < 1) continue; } if (put('tree', treeKind(), x, z, .85 + r() * .6, -1, 1.5)) k++;
   }
-  for (let k = 0; k < 90; k++) { const x = (r() - .5) * 220, z = (r() - .5) * 220; if (lotAt(x, z) || Math.abs(z - 36.5) < 6 || (x > -5 && x < 42 && z > 38 && z < 60) || Math.abs(z - riverZ(x)) < 9) continue; put('bush', 'arbusto', x, z, .7 + r() * .7, -1, .8); }
+  for (let k = 0; k < 90; k++) { const x = (r() - .5) * 220, z = (r() - .5) * 220; if (oldAt(x, z) || Math.abs(z - 36.5) < 6 || (x > -5 && x < 42 && z > 38 && z < 60) || Math.abs(z - riverZ(x)) < 9) continue; put('bush', 'arbusto', x, z, .7 + r() * .7, -1, .8); }
+  // terrenos do sul: as árvores que já estavam lá passam a fazer parte do terreno; pedras são novas
+  for (const l of LOTS) if (l.id > 2) {
+    const n = rng(555 + l.id), gate = (x, z) => gateway(l, x, z, 5, 13); let tr = 0; for (const it of items) if (it.lot < 0 && it.x > l.x0 - 1.5 && it.x < l.x1 + 1.5 && it.z > l.z0 - 1.5 && it.z < l.z1 + 1.5) { if (gate(it.x, it.z) || it.x < l.x0 + 1 || it.x > l.x1 - 1 || it.z < l.z0 + 1 || it.z > l.z1 - 1 || (it.type === 'tree' && tr >= 14)) it.gone = 1; else { it.lot = l.id; if (it.type === 'tree') { tr++; it.s = Math.min(it.s, 1.15); } } } l.trees = tr;
+    for (let k = 0, t = 0; k < l.rocks && t < 500; t++) { const x = l.x0 + 2 + n() * (l.x1 - l.x0 - 4), z = l.z0 + 2 + n() * (l.z1 - l.z0 - 4); if (!gate(x, z) && put('rock', n() < .5 ? 'pedraA' : 'pedraB', x, z, .75 + n() * .5, l.id, 1)) k++; }
+  }
   // capim e flores fora dos lotes, em blocos para descarte por distância
   for (const [kind, n] of [['capim', 7000], ['flores', 1900]]) {
     const g = parts(kind), B = {}; for (let k = 0; k < n; k++) { const x = (r() - .5) * 222, z = (r() - .5) * 222; if (lotAt(x, z) || maskAt(x, z, 2) > 60 || height(x, z) < -.25) continue; (B[(x + HALF) / 40 | 0] ||= {}); ((B[(x + HALF) / 40 | 0][(z + HALF) / 40 | 0]) ||= []).push([x, z, .8 + r() * .9]); }
@@ -78,10 +84,11 @@ export function initVegetation(scene) {
   }
   G.veg = { relift() { for (let c = 0; c < slotOf.length; c++) if (slotOf[c] >= 0 && !anim.has(c)) setWeed(c, veg[c]); for (const it of items) if (it.alive && !it.fall && it.lot >= 0) place(it); } };
 }
-export function startVegetation(sv) {
-  if (sv) { veg.set(sv.veg); kill.set(sv.kill); bare.dirty = true; }
+let veg0, kill0;
+export function startVegetation(sv, lots = 9) {
+  if (sv) { veg.set(sv.veg); kill.set(sv.kill); if (lots < 5) for (let c = 0; c < veg.length; c++) if (lotAt(cellX(c), cellZ(c))?.id > 2) { veg[c] = veg0[c]; kill[c] = kill0[c]; } bare.dirty = true; }
   for (let c = 0; c < slotOf.length; c++) if (slotOf[c] >= 0) setWeed(c, veg[c]);
-  for (const it of items) { const st = sv ? sv.st[it.id] : 0; if (st === 1) toStump(it); if (G.low && it.lot < 0 && it.id % 5 < 2) it.alive = false; else if (st !== 2) spawn(it); else it.alive = false; }
+  for (const it of items) { if (it.gone) { it.alive = false; continue; } const st = sv ? sv.st[it.id] : 0; if (st === 1) toStump(it); if (G.low && it.lot < 0 && it.id % 5 < 2) it.alive = false; else if (st !== 2) spawn(it); else it.alive = false; }
 }
 export const saveVegetation = () => ({ veg: veg.slice(), kill: kill.slice(), st: Uint8Array.from(items, i => !i.alive || (i.fall && i.type !== 'tree') ? 2 : i.type === 'stump' || i.fall ? 1 : 0) });
 export function cutWeed(c) { if (!veg[c]) return false; veg[c] = 0; anim.set(c, 1); return true; }
