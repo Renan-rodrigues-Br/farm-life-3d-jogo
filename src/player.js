@@ -96,11 +96,18 @@ export function initPlayer(scene) {
   G.camRay = (o, x, y, z, L) => { const h = world.castRay(new RAPIER.Ray({ x: o.x, y: o.y, z: o.z }, { x, y, z }), L, true, undefined, undefined, undefined, undefined, c => c !== col && c.parent()?.handle !== G.vehicle?.body?.handle && c.shapeType() === RAPIER.ShapeType.Cuboid && c.halfExtents().y > 1.2); return h ? Math.max(1.6, (h.timeOfImpact ?? h.toi) - .3) : L; };
 }
 export function warp(x, z, fy) { const y = (fy ?? height(x, z)) + .9; player.body.setTranslation({ x, y, z }, true); player.body.setNextKinematicTranslation({ x, y, z }); player.vy = 0; G.px = x; G.pz = z; G.py = y - .86; }
+/* preso dentro de uma parede (uma obra que subiu em cima, por exemplo): empurra para o chão livre mais perto */
+let jam = 0; const wallHit = (x, y, z, h, r) => !!world.intersectionWithShape({ x, y, z }, { x: 0, y: 0, z: 0, w: 1 }, new RAPIER.Capsule(h, r), undefined, undefined, undefined, player.body, c => c !== G.ground && !c.isSensor() && c.parent()?.handle !== player.body.handle);
+export function unstick() {
+  const t = player.body.translation(); for (let r = .4; r < 16; r += .35) for (let i = 0; i < 20; i++) { const a = i / 20 * 6.283, x = t.x + Math.sin(a) * r, z = t.z + Math.cos(a) * r, y = height(x, z) + .95; if (Math.abs(x) > 112 || Math.abs(z) > 112 || y < 0 || G.blockedAt(x, z) || wallHit(x, y + .1, z, .4, .42)) continue; warp(x, z); vel.x = vel.z = 0; return true; } return false;
+}
+G.unstick = unstick;
+function checkJam(p, dt) { if (G.mode !== 'play' || G.mount || G.load?.cart) { jam = 0; return; } if (!wallHit(p.x, p.y + .12, p.z, .3, .2)) { jam = 0; return; } if ((jam += dt) > .3) { jam = 0; if (unstick()) { sfx('place'); emit('toast', { t: 'Você estava preso na parede e foi para o lado de fora' }); } } }
 export const setSolid = on => col.setEnabled(on);
 function step(dt) {
   if (G.vehicle?.driving || G.eating?.b || G.fishing) return; const play = G.mode === 'play'; let mx = 0, mz = 0; if (play) { const y = camYaw(), s = Math.sin(y), c = Math.cos(y); mx = input.x * c + input.z * s; mz = -input.x * s + input.z * c; }
   const busy = player.swing > 0 && !TOOLS[curTool()]?.motor; const M = G.mount && G.ride; const sp = M ? (input.run ? M.run : M.v) : (input.run ? 7.2 : 4.3) * (busy ? .35 : 1) * (G.slow || 1) * (G.load?.cart ? G.load.cart.T.v * (input.run ? .75 : 1) : G.load ? .9 : 1); const ac = M ? 4 : 12; vel.x = damp(vel.x, mx * sp, ac, dt); vel.z = damp(vel.z, mz * sp, ac, dt); player.vy -= 18 * dt; if (ground && player.vy < 0) player.vy = -2; if (play && input.jump && ground) { player.vy = 6.2; ground = false; }
-  const p = player.body.translation(), lim = 113; let dx = vel.x * dt, dz = vel.z * dt; if (Math.abs(p.x + dx) > lim) dx = 0; if (Math.abs(p.z + dz) > lim) dz = 0; if (height(p.x + dx * 6, p.z + dz * 6) < -1.15 && height(p.x + dx * 6, p.z + dz * 6) < height(p.x, p.z)) { dx = dz = 0; }
+  checkJam(player.body.translation(), dt); const p = player.body.translation(), lim = 113; let dx = vel.x * dt, dz = vel.z * dt; if (Math.abs(p.x + dx) > lim) dx = 0; if (Math.abs(p.z + dz) > lim) dz = 0; if (height(p.x + dx * 6, p.z + dz * 6) < -1.15 && height(p.x + dx * 6, p.z + dz * 6) < height(p.x, p.z)) { dx = dz = 0; }
   if (G.load?.cart && (dx || dz)) { const s = Math.sin(player.ry), c = Math.cos(player.ry), f = dx * s + dz * c; if (f > 0 && G.pushTest(p.x + s * f * 2, p.z + c * f * 2, player.ry) && !G.pushTest(p.x - s * .3, p.z - c * .3, player.ry)) { dx -= s * f; dz -= c * f; } }
   cc.computeColliderMovement(col, { x: dx, y: player.vy * dt, z: dz }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS); const m = cc.computedMovement(); ground = cc.computedGrounded(); let ny = p.y + m.y; const g = height(p.x, p.z) + .84; if (ny < g - .6) ny = g + .1;
   player.body.setNextKinematicTranslation({ x: p.x + m.x, y: ny, z: p.z + m.z }); player.speed = damp(player.speed, Math.hypot(m.x, m.z) / dt, 14, dt);
