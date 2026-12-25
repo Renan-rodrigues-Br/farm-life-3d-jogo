@@ -1,6 +1,6 @@
 // SupplySystem: compra de emergência, entregue na hora e bem mais cara que no mercado.
 // Vale para o material que falta na obra, ração e sementes; os funcionários pedem a sua autorização.
-import { G, emit, money } from './core.js';
+import { G, emit, on, money } from './core.js';
 import { inv, give, ITEMS, room, henFeed } from './inventory.js';
 import { list, def } from './construction.js';
 import { foodOf } from './livestock.js';
@@ -29,6 +29,9 @@ function put(o) { if (ask || (quiet[o.key] || 0) > G.time || G.mode !== 'play' |
 export function askFix(w, key, text, cost, yes, off) { put({ key: 'fix' + key, left: 150, who: w.name, text, cost, yes, off }); }
 /** o vendedor chegou ao mercado e pergunta quanto vender */
 export function askSale(w, all, sum, F) { put({ key: 'sale' + w.id, who: w.name, left: 1e9, text: `Cheguei ao mercado, como você mandou. Quer vender tudo (${all} itens) ou escolher quanto?`, btns: [[`Tudo: ${money(sum)}`, F.all], ['Escolher quanto', F.pick], ['Não vender', F.no]], off: () => !F.here() }); }
+on('asklock', o => { ask = null; delete quiet.lock; put({ key: 'lock', who: o.w.name, left: 60, text: 'Você desfez a terra arada. Paro de arar aqui? Vale para mim e para toda a equipe.', btns: [['Não arar mais aqui', o.keep], ['Pode arar de novo', o.free]] }); });
+/** perguntas da viagem à cidade; devolve se a pergunta coube na tela */
+export function askTrip(o) { if (ask) return false; delete quiet[o.key]; put({ left: 45, ...o }); return ask?.key === o.key; }
 export function choose(i) { const o = ask; if (!o) return; ask = null; emit('ask', null); o.btns[i][1](); }
 export function reply(yes) { const o = ask; if (!o) return; if (yes && eco.money < o.cost) return eco.spend(o.cost); ask = null; quiet[o.key] = G.time + (yes ? 20 : 150); emit('ask', null); if (yes) o.yes(); }
 export function updateSupply(dt) { if (ask && G.mode === 'play') { if (ask.off?.()) { ask = null; emit('ask', null); } else if ((left -= dt) < 0) reply(false); } }

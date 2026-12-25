@@ -16,6 +16,9 @@ export const CROPS = {
   arroz: { name: 'Arroz', time: 300, yield: 4, seed: 3, level: 3, item: 'sem_arroz', models: ['milho0', 'arroz2', 'arroz2', 'arroz3'] },
   cafe: { name: 'Café', time: 475, yield: 4, seed: 8, level: 3, give: 'cafe_grao', item: 'sem_cafe', models: ['milho0', 'cafe2', 'cafe2', 'cafe3'] },
   cana: { name: 'Cana', time: 375, yield: 4, seed: 4, level: 4, item: 'sem_cana', models: ['milho0', 'cana2', 'cana2', 'cana3'] },
+  couve: { name: 'Couve', time: 220, yield: 4, seed: 3, item: 'sem_couve', models: ['milho0', 'couve2', 'couve2', 'couve3'] },
+  alfafa: { name: 'Alfafa', time: 210, yield: 5, seed: 2, item: 'sem_alfafa', models: ['milho0', 'alfafa2', 'alfafa2', 'alfafa3'] },
+  aveia: { name: 'Aveia', time: 265, yield: 5, seed: 3, level: 2, item: 'sem_aveia', models: ['milho0', 'aveia2', 'aveia2', 'aveia3'] },
   cenoura: { name: 'Cenoura', time: 250, yield: 3, seed: 3, item: 'sem_cenoura', models: ['milho0', 'cenoura2', 'cenoura2', 'cenoura3'] },
   tomate: { name: 'Tomate', time: 325, yield: 3, seed: 4, item: 'sem_tomate', models: ['milho0', 'tomate2', 'tomate2', 'tomate3'] },
   abobora: { name: 'Abóbora', time: 525, yield: 2, seed: 8, item: 'sem_abobora', models: ['milho0', 'abobora2', 'abobora2', 'abobora3'] },
@@ -37,7 +40,7 @@ export function harvest(c) {
 }
 export function untill(c) { if (soil[c]) { soil[c] = 0; crops.delete(c); wet.delete(c); paintCell(c, 0, 0); paintCell(c, 1, 0); dirty = true; } }
 /** desfaz o arado: a terra volta a ser gramado; muda recém-plantada devolve a semente */
-export function restore(c) { if (!soil[c] || blocked[c]) return false; const o = crops.get(c); if (o && o.g < .35) give(CROPS[o.k].item, 1); untill(c); setBare(c, false); return true; }
+export function restore(c) { if (!soil[c] || blocked[c]) return false; const o = crops.get(c); if (o && o.g < .35) give(CROPS[o.k].item, 1); untill(c); setBare(c, false); emit('untilled', c); return true; }
 export const dry = c => soil[c] && !(wet.get(c) > 20);
 export function updateFarming(dt) {
   if ((tick += dt) > .5) {

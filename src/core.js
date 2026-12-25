@@ -53,7 +53,15 @@ export const inLake = (x, z, m = 1) => { for (const l of LOTS) if (l.lake) { con
 export const lotAt = (x, z, m = 0) => LOTS.find(l => x >= l.x0 + m && x <= l.x1 - m && z >= l.z0 + m && z <= l.z1 - m) || null;
 /** faixa livre em frente à porteira; os terrenos do sul têm a entrada do outro lado */
 export const gateway = (l, x, z, w = 2.2, d = 5) => Math.abs(x - l.gateX) < w && (l.south ? z < l.z0 + d : z > l.z1 - d);
-export const ownedAt = (x, z, m = 0) => { const l = lotAt(x, z, m); return l && l.owned ? l : null; };
+export const ownedAt = (x, z, m = 0) => { const l = lotAt(x, z); if (!l || !l.owned) return null; if (m) for (const [a, b] of [[-m, 0], [m, 0], [0, -m], [0, m]]) if (!lotAt(x + a, z + b)?.owned) return null; return l; };
+/** vizinhos de cerca [oeste, leste, emenda]: com os dois comprados, a faixa do meio some e vira um terreno só */
+export const JOINS = [[2, 0, -29], [0, 1, 29], [3, 5, -20], [5, 4, 48], [6, 7, 0], [7, 8, 65]];
+/** faixas entre os terrenos, medidas antes de juntar */
+export const SEAMS = JOINS.flatMap(([a, b, x]) => { const A = LOTS[a], B = LOTS[b]; return [{ l: A, x0: A.x1, x1: x, z0: A.z0, z1: A.z1 }, { l: B, x0: x, x1: B.x0, z0: B.z0, z1: B.z1 }]; });
+export function joinLots() { let n = 0; for (const [a, b, x] of JOINS) { const A = LOTS[a], B = LOTS[b]; if (!A.owned || !B.owned || A.x1 === x) continue; A.x1 = B.x0 = x; n++; } if (n) { emit('joined', n); if (G.mode !== 'menu' && G.time > 1) emit('toast', { t: 'Os terrenos vizinhos se juntaram num só' }); } }
+/** pedaços de divisa que ainda separam a sua terra do resto, em segmentos [x0, z0, x1, z1, nx, nz] */
+export function borders(l) { const R = [], side = (ax, az, bx, bz, nx, nz) => { const n = Math.round(Math.hypot(bx - ax, bz - az)); let s = -1; for (let i = 0; i <= n; i++) { const t = (i + .5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t, open = i < n && !(l.owned && ownedAt(x + nx, z + nz)); if (open && s < 0) s = i; if (!open && s >= 0) { R.push([ax + (bx - ax) * s / n, az + (bz - az) * s / n, ax + (bx - ax) * i / n, az + (bz - az) * i / n, nx, nz]); s = -1; } } }; side(l.x0, l.z0, l.x1, l.z0, 0, -1); side(l.x1, l.z0, l.x1, l.z1, 1, 0); side(l.x1, l.z1, l.x0, l.z1, 0, 1); side(l.x0, l.z1, l.x0, l.z0, -1, 0); return R; }
 export const MARKET = { x: 16, z: 50 };
 /** mercado da cidade, no fim da estrada: pátio, doca de descarga e bairro ao fundo */
 export const CITY = { x: 101, z: 8, x0: 84, x1: 117, z0: -46, z1: 34, gate: 101, dock: [[94.5, 21], [101, 21], [107.5, 21]], doors: [[93.5, 14.4], [101, 14.4], [108.5, 14.4]] };
+on('lot', joinLots);

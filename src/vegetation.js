@@ -1,6 +1,6 @@
 // VegetationSystem: mato por célula, árvores, arbustos, pedras e tocos, tudo instanciado.
 import * as THREE from 'three';
-import { G, HALF, N, LOTS, MARKET, CITY, NORTH, inLake, rng, cell, cellX, cellZ, noise, lotAt, gateway, smooth, clamp } from './core.js';
+import { SEAMS, G, HALF, N, LOTS, MARKET, CITY, NORTH, inLake, rng, cell, cellX, cellZ, noise, lotAt, gateway, smooth, clamp } from './core.js';
 import { parts, instanced } from './assets.js';
 import { height, riverZ, maskAt, setGraded, graded } from './terrain.js';
 import { fixedCyl, drop } from './physics.js';
@@ -52,7 +52,12 @@ export function initVegetation(scene) {
       const drive = gateway(l, x, z); veg[c] = !drive && rr() < l.weeds ? 1 : 0; if (drive) kill[c] = 1; if (l.lake && inLake(x, z, 1.12)) { veg[c] = 0; kill[c] = 1; }
       if (l.id === 0) { if (Math.hypot(x, z - 21) < 5) veg[c] = 0; if (Math.hypot(x + 9, z - 7.5) < 4.5) veg[c] = 0; if (Math.abs(x + 9) < 4.6 && Math.abs(z - 2) < 4.6) { veg[c] = 0; kill[c] = 1; } if (Math.hypot(x - 1, z - 3) < 2.2) { veg[c] = 0; if (Math.hypot(x - 1, z - 3) < 1.3) kill[c] = 1; } }
     }
-  } } veg0 = veg.slice(); kill0 = kill.slice();
+  } }
+  // faixas entre terrenos vizinhos: já nascem com lugar para mato e arado, para quando os dois forem seus
+  for (const f of SEAMS) for (let tz = f.z0; tz < f.z1; tz += TILE) for (let tx = f.x0; tx < f.x1; tx += TILE) {
+    const g = geo.geo.clone(), w = Math.min(TILE, f.x1 - tx), d = Math.min(TILE, f.z1 - tz); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(tx + w / 2, 1, tz + d / 2), 10.5); const m = instanced(g, geo.mat, w * d); m.receiveShadow = true; m.userData.c = [tx + w / 2, tz + d / 2]; let k = 0; const ti = tiles.push(m) - 1; scene.add(m);
+    for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) { const c = cell(tx + i + .5, tz + j + .5), x = cellX(c), z = cellZ(c); slotOf[c] = k; tileOf[c] = ti; col.setHSL(.17 + .08 * noise(x * .1, z * .1), .4, .5 + .3 * noise(x * .2 + 9, z * .2)); m.setColorAt(k++, col); }
+  } veg0 = veg.slice(); kill0 = kill.slice();
   for (const k of ['mangueira', 'ipe', 'eucalipto']) { pools[k] = new Pool(k, 150, scene, true); pools[k + '_f'] = new Pool(k + '_f', 330, scene, false); }
   pools.arbusto = new Pool('arbusto', 220, scene, true); pools.pedraA = new Pool('pedraA', 90, scene, true); pools.pedraB = new Pool('pedraB', 90, scene, true); pools.toco = new Pool('toco', 120, scene, true);
   const taken = [];
@@ -85,6 +90,7 @@ export function initVegetation(scene) {
   // terrenos distantes: cada um com o seu tipo de mata; a estrada, a ponte e a cidade ficam limpas
   for (const it of items) if (it.lot < 0 && (LOTS.some(l => l.far && it.x > l.x0 - 1.5 && it.x < l.x1 + 1.5 && it.z > l.z0 - 1.5 && it.z < l.z1 + 1.5) || (it.x > CITY.x0 - 2 && it.z > CITY.z0 - 3 && it.z < 52) || Math.abs(it.z - NORTH) < 4 || (Math.abs(it.x) < 4.5 && it.z < -24 && it.z > -86) || (Math.abs(it.x - 43) < 4.5 && it.z > 38 && it.z < 72))) it.gone = 1;
   for (const l of LOTS) if (l.far) { const n = rng(555 + l.id); for (const [type, m] of [['tree', l.trees], ['rock', l.rocks], ['bush', l.bushes]]) for (let k = 0, t = 0; k < m && t < 900; t++) { const x = l.x0 + 2 + n() * (l.x1 - l.x0 - 4), z = l.z0 + 2 + n() * (l.z1 - l.z0 - 4); if (gateway(l, x, z, 5, 10) || (l.lake && inLake(x, z, 1.25))) continue; if (put(type, type === 'tree' ? l.mix[n() * l.mix.length | 0] : type === 'rock' ? (n() < .5 ? 'pedraA' : 'pedraB') : 'arbusto', x, z, type === 'tree' ? .85 + n() * .35 : .75 + n() * .5, l.id, type === 'tree' ? 1.8 : 1)) k++; } }
+  for (const it of items) if (it.lot < 0 && !it.gone) { const f = SEAMS.find(f => it.x > f.x0 - .5 && it.x < f.x1 + .5 && it.z > f.z0 && it.z < f.z1); if (f) it.lot = f.l.id; }
   for (const it of items) it.kind0 = it.kind, it.type0 = it.type, it.s0 = it.s;
   G.veg = { relift() { for (let c = 0; c < slotOf.length; c++) if (slotOf[c] >= 0 && !anim.has(c)) setWeed(c, veg[c]); for (const it of items) if (it.alive && !it.fall && it.lot >= 0) place(it); } };
 }

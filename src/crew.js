@@ -1,7 +1,7 @@
 // Equipe motorizada: quem tem a permissão dirige o seu trator (quando está livre) ou um trator da equipe,
 // escolhe o implemento da tarefa e trabalha a roça em faixas.
 import * as THREE from 'three';
-import { G, N, emit, on, LOTS, clamp, angDiff, cell, cellX, cellZ, cellsRect, money } from './core.js';
+import { ownedAt, G, N, emit, on, LOTS, clamp, angDiff, cell, cellX, cellZ, cellsRect, money } from './core.js';
 import { model, implModel, tintTractor } from './assets.js';
 import { height } from './terrain.js';
 import { inv, take, room } from './inventory.js';
@@ -12,7 +12,7 @@ import { V, vpos, setPose, lend, storeImpl, stored } from './vehicle.js'; import
 import { fixedBox, drop } from './physics.js';
 import { eco } from './economy.js';
 import { staff, canDo, conf, walk, did } from './staff.js';
-import { zones, zoneOf, allowed, cropAt } from './zones.js';
+import { zones, zoneOf, allowed, cropAt, banned } from './zones.js';
 import { canUse, broken, use, wantFix, toolsOf } from './toolshed.js';
 import * as FX from './effects.js';
 import { sfx } from './audio.js';
@@ -45,13 +45,13 @@ export function buyTeam() {
 function addTeam(o) { const m = { ...o, px: o.px ?? o.x, pz: o.pz ?? o.z, pr: o.pr ?? o.ry }; fleet.push(m); rig(m); const b = barnOf(m); if (b) [m.x, m.z] = inB(b, m.bx, 1.7), m.ry = b.ry; place(m, .001); solid(m, !b); }
 export const saveFleet = () => fleet.map(m => ({ bn: m.driver ? null : m.bn, bx: m.bx, x: m.px, z: m.pz, ry: m.pr, wear: m.wear || 0 })); export function loadFleet(L) { for (const o of L || []) addTeam(o); }
 /* ---- o que há para fazer com máquina ---- */
-const owned = (x, z) => LOTS.some(l => l.owned && x > l.x0 + .5 && x < l.x1 - .5 && z > l.z0 + .5 && z < l.z1 - .5);
+const owned = (x, z) => !!ownedAt(x, z, .5);
 function wants(w, k) {
-  const L = []; if (k === 'arar' && zones.length) { for (const o of zones) for (let z = o.z0; z < o.z1; z++) for (let x = o.x0; x < o.x1; x++) { const c = cell(x + .5, z + .5); if (soilState(c) === 'livre' && allowed(w, c)) L.push(c); } return L; }
-  if (k === 'arar') { let n = 0, z0 = 1e9, z1 = -1e9, x0 = 1e9, x1 = -1e9; for (let c = 0; c < soil.length; c++) if (soil[c]) { n++; const x = cellX(c), z = cellZ(c); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } if (!n || n >= conf.campo) return L; for (let z = z0; z <= z1; z++) for (let x = x0 - 3; x <= x1 + 3; x++) { const c = cell(x, z); if (c >= 0 && soilState(c) === 'livre') L.push(c); } return L; }
+  const L = []; if (k === 'arar' && zones.length) { for (const o of zones) for (let z = o.z0; z < o.z1; z++) for (let x = o.x0; x < o.x1; x++) { const c = cell(x + .5, z + .5); if (soilState(c) === 'livre' && !banned(c) && allowed(w, c, 'arar')) L.push(c); } return L; }
+  if (k === 'arar') { let n = 0, z0 = 1e9, z1 = -1e9, x0 = 1e9, x1 = -1e9; for (let c = 0; c < soil.length; c++) if (soil[c]) { n++; const x = cellX(c), z = cellZ(c); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } if (!n || n >= conf.campo) return L; for (let z = z0; z <= z1; z++) for (let x = x0 - 3; x <= x1 + 3; x++) { const c = cell(x, z); if (c >= 0 && soilState(c) === 'livre' && !banned(c)) L.push(c); } return L; }
   if (k === 'mato') { if (room('palha') < 20) return L; for (let c = 0; c < veg.length; c++) if (veg[c] && owned(cellX(c), cellZ(c)) && allowed(w, c) && (canDo(w).mato || zoneOf(c))) L.push(c); return L; }
   if (k === 'colher' && room('milho') < 20) return L;
-  for (let c = 0; c < soil.length; c++) if (soil[c] && allowed(w, c) && (k === 'colher' ? ripe(c) : k === 'plantar' ? !crops.has(c) && inv[CROPS[cropAt(w, c)].item] > 9 && soilState(c) === 'arado' : crops.has(c) && !ripe(c) && dry(c))) L.push(c); return L;
+  for (let c = 0; c < soil.length; c++) if (soil[c] && allowed(w, c, k) && (k === 'colher' ? ripe(c) : k === 'plantar' ? !crops.has(c) && inv[CROPS[cropAt(w, c)].item] > 9 && soilState(c) === 'arado' : crops.has(c) && !ripe(c) && dry(c))) L.push(c); return L;
 }
 const wall = (x, z) => { const c = cell(x, z); if (c < 0 || blocked[c]) return true; for (const i of items) if (i.alive && i.type !== 'bush' && Math.abs(i.x - x) < 1.5 && Math.abs(i.z - z) < 1.5) return true; return false; };
 /** próxima faixa: a mais perto que compense e que esteja livre de obstáculos */
@@ -81,7 +81,7 @@ function drive(m, x, z, dt, v) {
 }
 function toil(w, m, dt) {
   const k = m.job.k, I = IMPLEMENTS[m.k], x = m.x + Math.sin(m.ry) * I.z, z = m.z + Math.cos(m.ry) * I.z, L = []; if ((m.wt = (m.wt || 0) - dt) > 0) return; m.wt = .1; cellsRect(x, z, m.ry, I.hw, .8, (c, u, v) => { if (owned(u, v) && allowed(w, c) && (k !== 'arar' || !zones.length || zoneOf(c))) L.push([c, u, v]); }); let n = 0, sown = w.crop;
-  if (k === 'mato') n = mow(L); else for (const [c] of L) { if (k === 'arar') n += till(c) ? 1 : 0; else if (k === 'colher') n += harvest(c) ? 1 : 0; else if (k === 'regar') n += water(c, true) ? 1 : 0; else if (soilState(c) === 'arado' && take(CROPS[cropAt(w, c)].item, 1)) { sown = cropAt(w, c); plant(c, sown); n++; } }
+  if (k === 'mato') n = mow(L); else for (const [c] of L) { if (k === 'arar') n += !banned(c) && till(c) ? 1 : 0; else if (k === 'colher') n += harvest(c) ? 1 : 0; else if (k === 'regar') n += water(c, true) ? 1 : 0; else if (soilState(c) === 'arado' && take(CROPS[cropAt(w, c)].item, 1)) { sown = cropAt(w, c); plant(c, sown); n++; } }
   if (n) { did(w, 't_' + k, n, k === 'plantar' ? CROPS[sown].name.toLowerCase() : ''); const y = height(x, z), near = Math.hypot(x - G.px, z - G.pz) < 60; if (near) { if (k === 'regar') FX.splash(x, y + .5, z); else FX.dust(x, y + .2, z, 2); } sfx({ regar: 'water', plantar: 'sow', arar: 'dig' }[k] || 'cut', .35 * G.far); } if (m.own) V.fuel = Math.max(0, V.fuel - .1 * .045);
 }
 export function rigStep(w, dt) {

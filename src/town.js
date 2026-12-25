@@ -33,7 +33,7 @@ export function sellTo(s, k) { const n = roomFor(s, k); if (n <= 0) return sfx('
 export const priceIn = (s, p) => town.own[s] ? Math.ceil(p / 2) : p;
 export const town = { school: 0, ice: 0, pts: 0, lv: 0, own: {}, sold: {} }; export const saveTown = () => ({ ...town }), loadTown = o => { if (o) Object.assign(town, o); raise(true); };
 export function buy(k, p) { if (!eco.spend(p)) return sfx('error'); if (!give(k, 1)) { eco.earn(p); return emit('toast', { t: 'Não cabe no estoque', kind: 'warn' }); } sfx('coin'); grow(p / 100); emit('save'); }
-const MEAL = ['leite', 'laranja', 'manga', 'goiaba', 'cenoura', 'tomate', 'ovo', 'feijao', 'arroz', 'milho'];
+const MEAL = ['leite', 'laranja', 'manga', 'goiaba', 'cenoura', 'tomate', 'couve', 'ovo', 'feijao', 'arroz', 'milho'];
 /** merenda: uma doação por dia, que a vila inteira comenta */
 export const mealOf = () => MEAL.filter(k => inv[k] >= 10).sort((a, b) => ITEMS[a].price - ITEMS[b].price)[0]; export function donate() { const k = mealOf(); if (town.school === G.day) return emit('toast', { t: 'A escola já recebeu a sua doação hoje. Volte amanhã.' }); if (!k) return emit('toast', { t: 'A merenda precisa de 10 de alguma comida da roça: leite, fruta, ovo, milho...', kind: 'warn' }); take(k, 10); town.school = G.day; G.prog.add(15); sfx('fanfare'); emit('donate'); grow(5); addRep(5, `As crianças adoraram: ${qtd(k, 10)}!`); }
 export function icecream() { if (!eco.spend(priceIn('sorveteria', 12))) return sfx('error'); grow(.2); vit.food = Math.min(100, vit.food + 12); vit.rest = Math.min(100, vit.rest + 14); emit('vit'); sfx('munch'); sfx('stage', .4); emit('toast', { t: 'Que delícia! Mais ânimo para o dia.' }); }

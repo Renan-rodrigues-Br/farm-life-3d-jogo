@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { G, emit, on, clamp, damp, angDiff, cell } from './core.js';
 import { model, thumb } from './assets.js';
 import { height } from './terrain.js';
-import { inv, take, give, ITEMS, henFeed } from './inventory.js'; import { fitPet } from './guard.js';
+import { inv, take, give, ITEMS, henFeed } from './inventory.js'; import { fitPet } from './guard.js'; import { dietFor, lover, treatOf, happyFood, putIn, RATION } from './diet.js';
 import { list, def, BUILDINGS } from './construction.js';
 import { blocked } from './farming.js';
 import { input } from './input.js';
@@ -80,16 +80,21 @@ const TALL = { vaca: 1.75, cavalo: 2.25, burro: 1.8, porco: .95, ovelha: 1.25, c
 G.nearAnimal = (b, x, z) => {
   let q = null, m = 9; for (const h of herd(b)) { if (h.out || h === G.mount) continue; const [ax, az] = toW(b, ...h._x), d = Math.hypot(ax - x, az - z) - HALF_L[h.k]; if (d < 1.15 && d < m) { m = d; q = h; } } if (!q) return null; const h = q, S = SPECIES[h.k], stop = () => { h._st = 'look'; h._w = 2.5; }; 
   if (h.ready) return { d: m, label: `${MILK[h.k]} ${h.name} (segure)`, prog: h._mk || 0, anim: 'sow', at: { x: h._o.position.x, z: h._o.position.z }, hold: dt => { stop(); h._mk = (h._mk || 0) + dt / 1.5; if ((h._ms = (h._ms || 0) - dt) < 0) { h._ms = .32; sfx(h.k === 'ovelha' ? 'cut' : 'water', .5); } if (h._mk >= 1) { h._mk = 0; const g = give(S.prod, h.ready, [G.px, G.pz]); h.ready -= g; if (g) { h.mood = Math.min(100, h.mood + 4); sfx('pop'); emit('goods', g); } } } };
+  const tr = treatOf(h.k); if (tr && h.tr !== G.day) return { d: m, label: `Dar petisco (${ITEMS[tr].name.toLowerCase()}): ${h.name}`, act: () => { stop(); giveTreat(h); } };
   const f = foodOf(b); if (h.food < 70 && f) return { d: m, label: `Dar ${ITEMS[f].name.toLowerCase()} na mão: ${h.name}`, act: () => { stop(); if (!take(f, f === 'palha' ? 2 : 1)) return; h.food = Math.min(100, h.food + 35); h.mood = Math.min(100, h.mood + 6); h._love = 1.4; h._st = 'eat'; h._w = 1.6; sfx('eat'); emit('feed'); } };
   if (h.pet !== G.day) return { d: m, label: `Fazer carinho: ${h.name}`, act: () => { stop(); h.pet = G.day; h.mood = Math.min(100, h.mood + 18); h.prod = Math.min(1, h.prod + .2); h._love = 2; if (S.snd) sfx(S.snd, .6); G.prog.add(2); } }; return null;
 };
-const RATION = { palha: 3, milho: 8, trigo: 9, racao_aves: 16, racao_coelho: 16, racao_suina: 16, racao_gado: 14, racao_cavalo: 14 }, DIET = { cercadinho: ['racao_aves', 'racao_coelho', 'milho', 'trigo', 'palha'], chiqueiro: ['racao_suina', 'milho', 'palha'], aprisco: ['racao_gado', 'palha', 'trigo', 'milho'], curral: ['racao_gado', 'palha', 'trigo', 'milho'], estabulo: ['racao_cavalo', 'trigo', 'palha', 'milho'], haras: ['racao_cavalo', 'trigo', 'palha', 'milho'] };
-export const dietOf = b => DIET[b.type]; export const foodOf = b => DIET[b.type].find(k => inv[k] > (k === 'palha' ? 3 : 0));
+const kinds = b => { const L = [...new Set(herd(b).map(h => h.k))]; return L.length ? L : Object.keys(SPECIES).filter(k => homesOf(k).includes(b.type)); };
+export const dietOf = b => dietFor(kinds(b)), lovers = (b, k) => lover(k, kinds(b)); const has = k => inv[k] > (k === 'palha' ? 3 : 0);
+/** a última comida que você escolheu vem primeiro; sem ela, a equipe usa a ordem de cada bicho */
+export const foodOf = b => { const L = dietOf(b), p = b.data.pref; return p && L.includes(p) && has(p) ? p : L.find(has); };
+/** petisco na mão, um por dia: deixa o bicho feliz */
+export function giveTreat(h) { const k = treatOf(h.k); if (!k || h.tr === G.day || !take(k, 1)) return; h.tr = G.day; h.food = Math.min(100, h.food + 20); h.mood = Math.min(100, h.mood + 14); h._love = 2; h._st = 'eat'; h._w = 1.6; sfx('eat'); G.prog.add(2); emit('treat', h.k); }
 export const goods = b => Object.values(b.data.goods || {}).reduce((a, n) => a + n, 0) + (b.data.an || []).reduce((a, h) => a + (h.ready || 0), 0);
 // leite e lã ficam no animal até você (ou o tratador) tirar
 const MILK = { vaca: 'Ordenhar', cabra: 'Ordenhar', ovelha: 'Tosquiar' };
 export function collect(b) { let n = 0; for (const h of herd(b)) if (h.ready) { const g = give(SPECIES[h.k].prod, h.ready, [b.x, b.z]); h.ready -= g; n += g; } for (const k in b.data.goods || {}) { const g = give(k, b.data.goods[k], [b.x, b.z]); b.data.goods[k] -= g; n += g; if (b.data.goods[k] <= 0) delete b.data.goods[k]; } if (n) { sfx('pop'); emit('goods', n); } return n; }
-export function feedPen(b) { const k = foodOf(b); if (!k) return false; const n = Math.min(inv[k], Math.ceil((100 - (b.data.feed || 0)) / RATION[k]), k === 'palha' ? 20 : 8); if (n <= 0) return false; take(k, n); b.data.feed = Math.min(100, (b.data.feed || 0) + n * RATION[k]); emit('feed'); return true; }
+export function feedPen(b, want) { const k = want || foodOf(b); if (!k || !inv[k]) return false; if (want) b.data.pref = want; const n = Math.min(inv[k], Math.ceil((100 - (b.data.feed || 0)) / RATION[k]), k === 'palha' ? 20 : 10); if (n <= 0) return false; take(k, n); putIn(b.data, k, n * RATION[k]); emit('feed'); return true; }
 export const penJob = b => { if (!herd(b).length) return null; const d = b.data; return goods(b) ? 'produtos' : (d.feed || 0) < 50 && foodOf(b) ? 'racao' : (d.drink || 0) < 50 ? 'agua' : null; };
 G.penAction = (b, lx, lz) => {
   const na = lx !== undefined && G.nearAnimal(b, G.px, G.pz); if (na) return na;
@@ -102,12 +107,12 @@ const UP = 1 / 480, dog = () => pets.some(p => p.k === 'cachorro' && fitPet(p)) 
 export function simLivestock(dt) {
   G.simPets?.(dt);
   for (const b of list) {
-    if (!def(b).pen || !b.done) continue; const d = b.data, A = herd(b); d.feed ??= 0; d.drink ??= 60; if (G.weather.rain > .3) d.drink = Math.min(100, d.drink + dt * .5); if (d.autoW) d.drink = 100;
+    if (!def(b).pen || !b.done) continue; const d = b.data, A = herd(b); d.feed ??= 0; d.drink ??= 60; if (G.weather.rain > .3) d.drink = Math.min(100, d.drink + dt * .5); if (d.autoW) d.drink = 100; if (d.fav) d.fav = Math.min(d.fav, d.feed);
     for (const h of [...A]) {
       const S = SPECIES[h.k], w = h === G.mount && G.player.speed > 6 ? 2 : 1; h.food = Math.max(0, h.food - dt * UP * 85 * w); h.water = Math.max(0, h.water - dt * UP * 95 * w);
       if (!h.out && h !== G.mount) { if (h.food < 70 && d.feed > 0) { const q = Math.min(d.feed, 6, dt * 4); d.feed -= q * S.eat * cat() * (d.autoF ? .62 : 1); d.feed = Math.max(0, d.feed); h.food = Math.min(100, h.food + q * 5); } if (h.water < 70 && d.drink > 0) { const q = Math.min(d.drink, 6, dt * 4); d.drink = Math.max(0, d.drink - q * S.eat * .8); h.water = Math.min(100, h.water + q * 6); } } else h.food = Math.min(100, h.food + dt * UP * 70);
-      const good = h.food > 25 && h.water > 25; h.mood = clamp(h.mood + dt * (good ? .08 : -.14), 0, 100); starve(b, h, dt); if (h.age < 1) h.age = Math.min(1, h.age + dt / 520 * (good ? 1 : .3)); else if (S.grow && good) h.fat = Math.min(1, h.fat + dt / 1300);
-      if (S.prod && h.age >= 1 && good) { h.prod += dt / S.every * (.45 + h.mood / 130) * dog() * (d.sup >= G.day ? 1.25 : 1); if (h.prod >= 1 && MILK[h.k]) { if ((h.ready || 0) < 4) { h.prod = 0; h.ready = (h.ready || 0) + 1; } else h.prod = 1; } else if (h.prod >= 1) { h.prod = 0; d.goods ||= {}; if (goods(b) < 30) d.goods[S.prod] = (d.goods[S.prod] || 0) + 1; } }
+      const good = h.food > 25 && h.water > 25, yum = happyFood(d, h.k); h.mood = clamp(h.mood + dt * (good ? yum ? .16 : .08 : -.14), 0, 100); starve(b, h, dt); if (h.age < 1) h.age = Math.min(1, h.age + dt / 520 * (good ? 1 : .3)); else if (S.grow && good) h.fat = Math.min(1, h.fat + dt / 1300);
+      if (S.prod && h.age >= 1 && good) { h.prod += dt / S.every * (.45 + h.mood / 130) * dog() * (d.sup >= G.day ? 1.25 : 1) * (yum ? 1.15 : 1); if (h.prod >= 1 && MILK[h.k]) { if ((h.ready || 0) < 4) { h.prod = 0; h.ready = (h.ready || 0) + 1; } else h.prod = 1; } else if (h.prod >= 1) { h.prod = 0; d.goods ||= {}; if (goods(b) < 30) d.goods[S.prod] = (d.goods[S.prod] || 0) + 1; } }
     }
     if (A.length < def(b).cap) for (const k in SPECIES) { const S = SPECIES[k]; if (!homesOf(k).includes(b.type) || A.filter(h => h.k === k && h.age >= 1 && h.mood > 72).length < 2) continue; d.br ||= {}; d.br[k] = (d.br[k] || 0) + dt / (S.breed || (b.type === 'haras' ? 650 : 1100)); if (d.br[k] >= 1) { d.br[k] = 0; const h = addAnimal(b, k, { age: .05, mood: 80 }); emit('toast', { t: `Nasceu um ${S.baby}: ${h.name}` }); emit('born', k); break; } }
   }

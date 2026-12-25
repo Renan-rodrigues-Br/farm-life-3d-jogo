@@ -1,6 +1,6 @@
 // TerrainSystem: relevo, solo pintável (arado, molhado, estrada, pneus), rio e montanhas.
 import * as THREE from 'three';
-import { G, HALF, N, clamp, lerp, smooth, noise, fbm, cell, LOTS, MARKET, CITY, BRIDGE, NORTH, lotAt } from './core.js';
+import { G, HALF, N, clamp, lerp, smooth, noise, fbm, cell, LOTS, MARKET, CITY, BRIDGE, NORTH, lotAt, ownedAt } from './core.js';
 import { grass as seaG } from './season.js';
 import { setGround } from './physics.js';
 
@@ -131,7 +131,7 @@ export function initTerrain(scene) {
 let physDirty = false, physWait = 0;
 export function level(x, z, r, k, target) {
   let s = 0, n = 0, ch = 0; const lo = Math.floor;
-  const each = f => { for (let j = lo(z - r); j <= z + r + 1; j++) for (let i = lo(x - r); i <= x + r + 1; i++) if (Math.hypot(i - x, j - z) <= r && lotAt(i, j, 1)?.owned) f(i + HALF + (j + HALF) * V); };
+  const each = f => { for (let j = lo(z - r); j <= z + r + 1; j++) for (let i = lo(x - r); i <= x + r + 1; i++) if (Math.hypot(i - x, j - z) <= r && ownedAt(i, j, 1)) f(i + HALF + (j + HALF) * V); };
   if (target === undefined) { each(q => { s += H[q]; n++; }); if (!n) return 0; target = lerp(s / n, .25, .25); }
   each(q => { const d = (target - H[q]) * k; H[q] += d; ch += Math.abs(d); });
   if (ch > .001) { const a = lo((x - r - 2 + HALF) / CH), b = lo((x + r + 2 + HALF) / CH), c = lo((z - r - 2 + HALF) / CH), d = lo((z + r + 2 + HALF) / CH); for (const m of chunks) if (m.ci >= a && m.ci <= b && m.cj >= c && m.cj <= d) m.dirty = true; physDirty = true; }
