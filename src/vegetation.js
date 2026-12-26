@@ -137,3 +137,5 @@ export function updateVegetation(dt, cam) {
   }
   if ((lodT -= dt) <= 0) { lodT = .4; const R = G.low ? 62 : 115; for (const t of tiles) t.visible = Math.hypot(t.userData.c[0] - cam.x, t.userData.c[1] - cam.z) < (t.userData.decor ? R * .62 : R); }
 }
+/** só na tela de abertura: deita o mato em volta da cena, sem mexer no terreno nem no salvamento */
+export function trimView(f) { for (let c = 0; c < slotOf.length; c++) if (slotOf[c] >= 0 && veg[c] && (!f || f(cellX(c), cellZ(c)))) setWeed(c, f ? 0 : veg[c]); }

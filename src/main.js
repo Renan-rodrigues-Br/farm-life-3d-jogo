@@ -31,6 +31,7 @@ import { eco, newDay, refuel, buyLot, buyTractor } from './economy.js';
 import { prog, initProgression, updateProgression } from './progression.js';
 import { initSky, updateSky, setWeather, W } from './daynight.js';
 import { initAudio, updateAudio, sfx, setVolume, suspend } from './audio.js';
+import { initMenu, updateMenu, endMenu, menuLight, menuSpot } from './menu.js';
 import { initSave, updateSave, save, readSave, wipe, backups, restoreSave, exportSave, importSave } from './save.js';
 import { initSurvival, updateVitals, updateInside, vit, loadVit, homeSpot } from './survival.js';
 import { initEating } from './eating.js';
@@ -105,7 +106,7 @@ G.wed = f => { sfx('fanfare'); fade(f); };
 G.die = () => { if (G.dead) return; G.dead = { day: G.day, money: Math.floor(eco.money), earned: Math.floor(eco.earned) }; if (V.driving) exit(); if (curTruck()) leave(); if (G.mount) dismount(); sfx('thud'); wipe(); UI.openPanel('morte'); };
 on('hired', b => { if (b) emit('toast', { t: 'Trabalhador contratado: ele termina a obra sozinho' }); });
 
-let lastT = 0, fpsT = 0, fpsN = 0, menuA = 0;
+let lastT = 0, fpsT = 0, fpsN = 0;
 function frame(t) { requestAnimationFrame(frame); if (G.manual) return; const dt = Math.min(.05, (t - lastT) / 1000 || .016); lastT = t; tick(dt); renderFrame(scene, cam); if (G.mode === 'play' && G.opts.quality === 'auto' && !G.low && !document.hidden) { fpsT += dt; if (++fpsN >= 150) { if (fpsN / fpsT < 34) { G.autoLow = true; G.setQuality(); } fpsT = fpsN = 0; } } }
 // toque numa opção dentro de casa: o fazendeiro vai até lá e então faz
 let dest = null; G.goTo = (b, x, z, f) => { const c = Math.cos(b.ry), s = Math.sin(b.ry); dest = { x: b.x + x * c + z * s, z: b.z - x * s + z * c, f, t: 0 }; };
@@ -116,9 +117,9 @@ export function tick(dt) {
   if (G.mode === 'play') updateVitals(dt); updateInside(dt);
   if (G.mode === 'play') { cur = interactions(); UI.setPrompt(G.eating || G.cooking ? null : cur); G.holding = null; if (cur?.hold && input.act) { G.holding = cur.at || cur.b || {}; G.holdAnim = cur.anim || 'hammer'; G.byMe = true; cur.hold(dt); G.byMe = false; } } else { cur = null; G.holding = null; UI.setPrompt(null); }
   if (G.mode === 'build') { if (input.tap) { const g = groundAt(input.tap[0], input.tap[1]); if (g) { if (build.ghost) { moveGhost(...g); if (input.tap[3] !== 'touch' && input.tap[2] === 0) confirmGhost(); } else if (Z.sel) moveZone(...g); else { pick(...g); if (!build.sel) pickZone(...g); } } } else if (build.ghost && input.hover && !input.touch) { const g = groundAt(...input.hover); if (g) moveGhost(...g); } }
-  if (G.mode === 'menu') { menuA += dt * .045; const a = .75 + Math.sin(menuA) * .35; cam.position.set(-6 + Math.sin(a) * 19, 6.4, 8 + Math.cos(a) * 19); cam.lookAt(-7, 2.6, 2); } else updateCamera(dt);
-  G.fx = G.mode === 'build' ? focus.x : G.mode === 'menu' ? -5 : G.px; G.fz = G.mode === 'build' ? focus.z : G.mode === 'menu' ? 4 : G.pz;
-  updateGuide(dt, G.way); updateMarkers(dt); updateMarks(); updateZones(); updateSky(dt, cam.position, live); updateGrass(dt, G.mode === 'play' || G.mode === 'panel' ? G.px : G.fx, G.mode === 'play' || G.mode === 'panel' ? G.pz : G.fz); updateVegetation(dt, { x: G.fx, z: G.fz }); updateTerrain(dt); updateEffects(dt, cam.position, W.rain); if (rotor) rotor.rotation.z -= dt * (1 + W.rain * 4);
+  if (G.mode === 'menu') updateMenu(dt); else updateCamera(dt);
+  G.fx = G.mode === 'build' ? focus.x : G.mode === 'menu' ? menuSpot()?.x ?? -5 : G.px; G.fz = G.mode === 'build' ? focus.z : G.mode === 'menu' ? menuSpot()?.z ?? 4 : G.pz;
+  updateGuide(dt, G.way); updateMarkers(dt); updateMarks(); updateZones(); { const sky = () => updateSky(dt, cam.position, live); G.mode === 'menu' ? menuLight(sky) : sky(); } updateGrass(dt, G.mode === 'play' || G.mode === 'panel' ? G.px : G.fx, G.mode === 'play' || G.mode === 'panel' ? G.pz : G.fz); updateVegetation(dt, { x: G.fx, z: G.fz }); updateTerrain(dt); updateEffects(dt, cam.position, W.rain); if (rotor) rotor.rotation.z -= dt * (1 + W.rain * 4);
   if (G.mode !== 'menu') UI.updateUI(dt); const ry = riverZ(G.px); updateAudio(dt, { motor: live && G.vehicle.driving ? 'tractor' : live && G.mode === 'play' ? G.motor : null, on: true, rpm: G.vehicle.rpm || V.rpm, rain: W.rain, storm: W.rain, river: Math.abs(G.pz - ry), night: G.hour > 19 || G.hour < 5.5 }); endFrame();
 }
 function begin(sv) {
@@ -129,10 +130,10 @@ function begin(sv) {
 /** tela inicial: cópias guardadas, abrir arquivo e aviso quando o navegador não deixou ler a fazenda */
 async function rescue(sv) {
   const box = $('#recs'), err = $('#err'), use = async p => { try { await p; location.reload(); } catch { err.textContent = 'Não consegui abrir essa cópia.'; } };
-  if (G.readFail) { $('#info').textContent = 'O navegador não deixou ler a sua fazenda agora. Ela não foi apagada.'; $('#play').textContent = 'Tentar de novo'; $('#play').dataset.retry = 1; return; }
+  if (G.readFail) { err.textContent = 'O navegador não deixou ler a sua fazenda agora. Ela não foi apagada.'; $('#info').textContent = 'Sua fazenda está guardada'; $('#playt').textContent = 'Tentar de novo'; $('#play').dataset.retry = 1; return; }
   const L = (await backups()).filter(b => !sv || b.at !== sv.at), add = (t, f) => { const b = document.createElement('button'); b.textContent = t; b.onclick = f; box.append(b); };
   for (const b of L) add(`Dia ${b.day}, ${money(b.money)}`, () => use(restoreSave(b.k))); add('Abrir arquivo', () => $('#recfile').click()); $('#recfile').onchange = e => { const f = e.target.files[0]; if (f) use(importSave(f)); };
-  const t = $('#rect'); t.hidden = false; t.textContent = !sv && L.length ? 'Recuperar uma fazenda' : 'Cópias guardadas'; box.hidden = !!sv || !L.length; t.onclick = () => { box.hidden = !box.hidden; };
+  const t = $('#rect'); t.hidden = false; t.textContent = !sv && L.length ? 'Recuperar uma fazenda' : 'Cópias guardadas'; const show = v => { box.hidden = !v; t.setAttribute('aria-expanded', v); }; show(!sv && L.length); t.onclick = () => show(box.hidden);
 }
 async function boot() {
   const pr = v => { $('#load i').style.width = v * 100 + '%'; }; await PF.initPlatform();
@@ -140,9 +141,9 @@ async function boot() {
   const sv = await readSave(); if (sv?.opts) Object.assign(G.opts, sv.opts); G.setQuality(); await Promise.all([loadAssets(p => pr(p * .8)), initPhysics(), document.fonts?.load?.('800 40px "Baloo 2"').catch(() => {})]);
   makeThumbs(R); R.setClearColor(0, 1); pr(.86); initSky(scene); initTerrain(scene); initEffects(scene); initVegetation(scene); initGrass(scene); initFarming(scene); initMarkers(scene); initConstruction(scene); initAnimals(scene); initSurvival(scene); initEating(scene); initStaff(scene); initCrew(scene); initZones(scene); initLivestock(scene); initDog(); initGuide(scene); initPlates(scene); G.giftAt = giftTarget; initFamily(scene); initVisitors(scene); initTraffic(scene); initVehicle(scene); initPlayer(scene); initLogistics(scene); GD.initGuard(scene); FS.initFishing(scene); NB.initNeighbors(scene); QS.initQuests(); scenery(); begin(sv); pr(.94);
   { const s = new THREE.Scene(); const g = new THREE.Mesh(new THREE.SphereGeometry(50, 16, 12), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 d;void main(){vec3 v=normalize(d);vec3 c=v.y>0.?mix(vec3(.85,.92,.95),vec3(.2,.42,.75),pow(max(v.y,0.),.6)):vec3(.2,.2,.1);c+=vec3(5.,4.4,3.4)*pow(max(dot(v,normalize(vec3(.4,.7,.3))),0.),60.);gl_FragColor=vec4(c,1.);\n#include <encodings_fragment>\n}' })); s.add(g); const p = new THREE.PMREMGenerator(R), e = p.fromScene(s).texture; MAT.metal.envMap = MAT.glass.envMap = e; MAT.metal.needsUpdate = MAT.glass.needsUpdate = true; p.dispose(); }
-  initInput($('#c')); UI.initTouch(); initWheel(); initSave(); initProgression(); UI.initUI(); resize(); addEventListener('resize', resize); emit('mode'); updateSky(.016, cam.position, false); R.compile(scene, cam); pr(1); PF.loaded();
-  document.body.classList.add('ready'); $('#play').textContent = sv ? 'Continuar' : 'Começar'; $('#play').hidden = false; $('#new').hidden = !sv; if (sv) $('#info').textContent = `Dia ${sv.day}, ${money(sv.money)}`; await rescue(sv);
-  const go = () => { initAudio(); G.mode = 'play'; emit('mode'); setYaw(sv ? 0 : -.28, .24); document.body.classList.add('playing'); sfx('stage'); PF.playing(true); UI.hotbar(); }; $('#play').onclick = () => $('#play').dataset.retry ? location.reload() : go(); $('#new').onclick = () => { go(); UI.openPanel('reset'); };
+  initInput($('#c')); UI.initTouch(); initWheel(); initSave(); initProgression(); UI.initUI(); resize(); addEventListener('resize', resize); emit('mode'); initMenu(scene); player.person.obj.visible = false; updateMenu(.016); menuLight(() => updateSky(.016, cam.position, false)); R.compile(scene, cam); pr(1); PF.loaded();
+  document.body.classList.add('ready'); $('#playt').textContent = sv ? 'Continuar' : 'Começar'; $('#play').hidden = false; $('#new').hidden = !sv; $('#info').textContent = sv ? `Dia ${sv.day}, ${money(sv.money)}` : 'Um sítio abandonado espera por você'; await rescue(sv);
+  const go = () => { endMenu(); player.person.obj.visible = true; initAudio(); G.mode = 'play'; emit('mode'); setYaw(sv ? 0 : -.28, .24); document.body.classList.add('playing'); sfx('stage'); PF.playing(true); UI.hotbar(); }; $('#play').onclick = () => $('#play').dataset.retry ? location.reload() : go(); $('#new').onclick = () => { go(); UI.openPanel('reset'); };
   on('mode', () => PF.playing(G.mode === 'play' || G.mode === 'build')); on('built', () => PF.happy()); requestAnimationFrame(frame);
 }
 boot().catch(e => { console.error(e); $('#err').textContent = 'Não foi possível abrir o jogo neste navegador: ' + e.message; });
