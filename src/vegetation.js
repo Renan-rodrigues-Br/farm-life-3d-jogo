@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { SEAMS, G, HALF, N, LOTS, MARKET, CITY, NORTH, inLake, rng, cell, cellX, cellZ, noise, lotAt, gateway, smooth, clamp } from './core.js';
 import { parts, instanced } from './assets.js';
 import { height, riverZ, maskAt, setGraded, graded } from './terrain.js';
-import { fixedCyl, drop } from './physics.js';
+import { fixedCyl, drop } from './physics.js'; import { ROCKS } from './mining.js';
 
 const TILE = 13, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), col = new THREE.Color();
 const q2 = new THREE.Quaternion(), ax = new THREE.Vector3();
@@ -40,6 +40,9 @@ function spawn(it) {
   const y = height(it.x, it.z); if (it.type !== 'bush') it.col = fixedCyl(it.x, y + 1, it.z, RAD[it.type] * it.s, it.type === 'stump' ? 1.2 : 1.6);
 }
 export const HP = { tree: 5, bush: 2, rock: 4, stump: 2 };
+/** dá tamanho às pedras: umas pequenas, muitas médias, algumas grandes e poucos rochedos. As maiores só onde há espaço livre */
+function sizeRock(it, c) { it.c = c; const Q = ROCKS[c]; if (Q.kinds) { it.kind = Q.kinds[it.id % Q.kinds.length]; it.s = Q.s * (.92 + it.r * .16); } else { it.kind = it.kind0; it.s = it.s0; } it.hp = Q.hp; }
+function pickSize(it) { const v = h01(it.id * 31 + 5), room = r => { for (let z = -r; z <= r; z++) for (let x = -r; x <= r; x++) { const k = cell(it.x + x, it.z + z); if (k < 0 || kill[k] || lotAt(it.x + x, it.z + z)?.id !== it.lot) return false; } return !items.some(o => o !== it && o.alive !== false && (o.x - it.x) ** 2 + (o.z - it.z) ** 2 < (r + .5) ** 2); }; return v < .3 ? 0 : v > .86 && room(2) ? 3 : v > .66 && room(2) ? 2 : 1; }
 export function initVegetation(scene) {
   const r = rng(20260), geo = parts('mato')[0];
   // os terrenos do sul usam sorteio próprio: assim nada muda de lugar nos salvamentos antigos
@@ -59,7 +62,7 @@ export function initVegetation(scene) {
     for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) { const c = cell(tx + i + .5, tz + j + .5), x = cellX(c), z = cellZ(c); slotOf[c] = k; tileOf[c] = ti; col.setHSL(.17 + .08 * noise(x * .1, z * .1), .4, .5 + .3 * noise(x * .2 + 9, z * .2)); m.setColorAt(k++, col); }
   } veg0 = veg.slice(); kill0 = kill.slice();
   for (const k of ['mangueira', 'ipe', 'eucalipto']) { pools[k] = new Pool(k, 150, scene, true); pools[k + '_f'] = new Pool(k + '_f', 330, scene, false); }
-  pools.arbusto = new Pool('arbusto', 220, scene, true); pools.pedraA = new Pool('pedraA', 90, scene, true); pools.pedraB = new Pool('pedraB', 90, scene, true); pools.toco = new Pool('toco', 120, scene, true);
+  pools.arbusto = new Pool('arbusto', 220, scene, true); pools.pedraA = new Pool('pedraA', 90, scene, true); pools.pedraB = new Pool('pedraB', 90, scene, true); pools.pedraC = new Pool('pedraC', 90, scene, true); pools.pedraD = new Pool('pedraD', 90, scene, true); pools.toco = new Pool('toco', 120, scene, true);
   const taken = [];
   const put = (type, kind, x, z, s, lot, gap) => { for (const t of taken) if ((t[0] - x) ** 2 + (t[1] - z) ** 2 < (gap + t[2]) ** 2) return false; taken.push([x, z, gap]); const it = { id: items.length, type, kind, x, z, s, ry: r() * 6.28, r: r(), lot, hp: HP[type] }; items.push(it); return true; };
   const treeKind = () => { const v = r(); return v < .55 ? 'mangueira' : v < .78 ? 'ipe' : 'eucalipto'; };
@@ -98,9 +101,9 @@ let veg0, kill0;
 export function startVegetation(sv, lots = 9) {
   if (sv) { veg.set(sv.veg); kill.set(sv.kill); if (lots < 9) for (let c = 0; c < veg.length; c++) if (lotAt(cellX(c), cellZ(c))?.id >= Math.max(3, lots)) { veg[c] = veg0[c]; kill[c] = kill0[c]; } bare.dirty = true; }
   for (let c = 0; c < slotOf.length; c++) if (slotOf[c] >= 0) setWeed(c, veg[c]);
-  for (const it of items) { if (it.gone) { it.alive = false; continue; } const st = sv ? sv.st[it.id] || 0 : 0; if (st === 1) toStump(it); if (G.low && it.lot < 0 && it.id % 5 < 2) it.alive = false; else if (st !== 2) spawn(it); else it.alive = false; }
+  for (const it of items) { if (it.gone) { it.alive = false; continue; } const st = sv ? sv.st[it.id] || 0 : 0; if (it.type === 'rock' && it.lot >= 0) { sizeRock(it, sv?.rk ? sv.rk[it.id] ?? 1 : pickSize(it)); const w = sv?.rh?.find(q => q[0] === it.id); if (w) it.hp = w[1]; } if (st === 1) toStump(it); if (G.low && it.lot < 0 && it.id % 5 < 2) it.alive = false; else if (st !== 2) spawn(it); else it.alive = false; }
 }
-export const saveVegetation = () => ({ veg: veg.slice(), kill: kill.slice(), st: Uint8Array.from(items, i => !i.alive || (i.fall && i.type !== 'tree') ? 2 : i.type === 'stump' || i.fall ? 1 : 0) });
+export const saveVegetation = () => ({ rk: Uint8Array.from(items, i => i.c ?? 1), rh: items.filter(i => i.type === 'rock' && i.alive && !i.fall && i.lot >= 0 && i.hp < ROCKS[i.c ?? 1].hp).map(i => [i.id, +i.hp.toFixed(2)]), veg: veg.slice(), kill: kill.slice(), st: Uint8Array.from(items, i => !i.alive || (i.fall && i.type !== 'tree') ? 2 : i.type === 'stump' || i.fall ? 1 : 0) });
 export function cutWeed(c) { if (!veg[c]) return false; veg[c] = 0; anim.set(c, 1); return true; }
 export function growWeed(c) { if (veg[c] || kill[c] || slotOf[c] < 0) return; setGraded(c, 0); veg[c] = 1; anim.set(c, -.01); }
 export function setBare(c, on) { if (slotOf[c] < 0) return; kill[c] = on ? 1 : 0; bare.dirty = true; if (on) veg[c] = 0; setWeed(c, veg[c]); }
@@ -109,7 +112,7 @@ export const isBare = c => kill[c] === 1;
 /** a natureza volta devagar: a cada dia, um pouco de mato e, de vez em quando, uma muda, pedra ou arbusto onde já houve */
 export function regrow(free) {
   let n = 0; for (let c = 0; c < veg.length; c++) if (slotOf[c] >= 0 && !veg[c] && !kill[c] && free(cellX(c), cellZ(c), 0)) { const near = veg[c - 1] || veg[c + 1] || veg[c - N] || veg[c + N]; if (Math.random() < (near ? .03 : .002)) { growWeed(c); n++; } }
-  for (const l of LOTS) if (l.owned && Math.random() < .5) { const L = items.filter(i => i.lot === l.id && !i.gone && (!i.alive || i.type === 'stump') && !i.fall && free(i.x, i.z, 1.6)); if (!L.length) continue; const it = L[Math.random() * L.length | 0]; if (it.alive) hide(it); it.type = it.type0; it.kind = it.kind0; it.s = it.s0 * .8; it.hp = HP[it.type]; spawn(it); }
+  for (const l of LOTS) if (l.owned && Math.random() < .5) { const L = items.filter(i => i.lot === l.id && !i.gone && (!i.alive || i.type === 'stump') && !i.fall && free(i.x, i.z, 1.6)); if (!L.length) continue; const it = L[Math.random() * L.length | 0]; if (it.alive) hide(it); it.type = it.type0; it.kind = it.kind0; it.s = it.s0 * .8; it.hp = HP[it.type]; if (it.type === 'rock') sizeRock(it, Math.random() < .6 ? 0 : 1); spawn(it); }
   return n;
 }
 export const inLotCell = c => slotOf[c] >= 0;
@@ -132,8 +135,8 @@ export function updateVegetation(dt, cam) {
       if (it.type === 'tree') {
         if (it.fall < 1.5) { it.v += dt * (1.2 + it.fall * 4); it.fall += it.v * dt; if (it.fall >= 1.5) { it.fall = 1.5; it.lie = 0; G.onTreeLand?.(it); } place(it, it.fall); }
         else { it.lie += dt; if (it.lie > .9) { const k = 1 - (it.lie - .9) / .5; if (k <= 0) { pools[it.pool].remove(it.slot); it.fall = 0; toStump(it); spawn(it); active.delete(it); G.onTreeDone?.(it); } else place(it, 1.5, 0, k); } }
-      } else { it.fall += dt * 3; if (it.fall >= 1) { it.fall = 0; hide(it); active.delete(it); } else place(it, 0, it.type === 'rock' ? it.fall * .5 : 0, 1 - it.fall); }
-    } else if (it.shake > 0) { it.shake -= dt; it.fx ??= 1; it.fz ??= 0; place(it, Math.max(0, it.shake) * .18 * Math.sin(it.shake * 60)); } else { place(it); active.delete(it); }
+      } else { it.fall += dt * (it.type === 'rock' ? 11 : 3); if (it.fall >= 1) { it.fall = 0; hide(it); active.delete(it); } else place(it, 0, it.type === 'rock' ? it.fall * .5 : 0, 1 - it.fall); }
+    } else if (it.shake > 0) { it.shake -= dt; it.fx ??= 1; it.fz ??= 0; place(it, Math.max(0, it.shake) * (it.type === 'rock' ? .1 / it.s : .18) * Math.sin(it.shake * 60)); } else { place(it); active.delete(it); }
   }
   if ((lodT -= dt) <= 0) { lodT = .4; const R = G.low ? 62 : 115; for (const t of tiles) t.visible = Math.hypot(t.userData.c[0] - cam.x, t.userData.c[1] - cam.z) < (t.userData.decor ? R * .62 : R); }
 }

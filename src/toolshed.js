@@ -36,7 +36,7 @@ export function use(w, k, dt, m) {
 /* o que você comprou também gasta na sua mão; foice, machado, picareta e enxada são do pacote inicial e não quebram */
 const BASIC = { rocadeira: 'a foice', motosserra: 'o machado' }, MINE = 3;
 function wearMine(k, dt) { const a = worn(k); if (a >= 1) return; const b = G.wear[k] = Math.min(1, a + dt * MINE / (LIFE[k] || 3000)); if (a < .8 && b >= .8) emit('toast', { t: `${label(k)} está no fim da vida útil. Conserte na Oficina, em Minha gente.`, kind: 'warn' }); if (b >= 1) { sfx('thud'); emit('toast', { t: `${label(k)} quebrou.${BASIC[k] ? ` Você voltou a usar ${BASIC[k]}.` : ''} Conserte na Oficina.`, kind: 'warn' }); G.reTool(); emit('tool'); emit('save'); } }
-G.wearTool = (k, t) => { if (TOOLS[k]?.price) wearMine(k, t); };
+G.wearTool = (k, t) => { if (TOOLS[k]?.price && !TOOLS[k].keep) wearMine(k, t); };
 /** trator e implemento, enquanto você dirige; devolve falso se o implemento está quebrado */
 G.wearMachine = (k, dt) => { wearMine('trator', dt * .6); if (k && broken(k)) return false; if (k) wearMine(k, dt); return true; };
 export function fix(k, m) { const c = fixCost(k, m); if (!eco.spend(c)) return false; if (m) m.wear = 0; else G.wear[k] = 0; sfx('hammer'); emit('toast', { t: `${label(k, m)} está como novo${/^A /.test(label(k, m)) ? 'a' : ''}. Conserto: ${money(c)}` }); emit('inv'); emit('tool'); emit('save'); return true; }

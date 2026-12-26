@@ -8,7 +8,7 @@ const rects = () => { const L = []; for (const t of G.trucks || []) if (!t.hide)
 function grid(x0, z0, x1, z1, pad, skip) {
   const a = Math.max(0, Math.floor(Math.min(x0, x1) + 120 - pad)), b = Math.min(N - 1, Math.floor(Math.max(x0, x1) + 120 + pad)), c = Math.max(0, Math.floor(Math.min(z0, z1) + 120 - pad)), d = Math.min(N - 1, Math.floor(Math.max(z0, z1) + 120 + pad)), w = b - a + 1, h = d - c + 1, g = new Uint8Array(w * h);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (blocked[a + i + (c + j) * N]) g[i + j * w] = 1; const mark = (x, z) => { const i = Math.floor(x + 120) - a, j = Math.floor(z + 120) - c; if (i >= 0 && j >= 0 && i < w && j < h) g[i + j * w] = 1; };
-  for (const i of items) if (i.alive && i.type !== 'bush') mark(i.x, i.z); for (const [u, v, r, t] of SOLID) for (let z = v + .5; z < t; z++) for (let x = u + .5; x < r; x++) mark(x, z);
+  for (const i of items) if (i.alive && i.type !== 'bush') { mark(i.x, i.z); if (i.c > 1) { const r = .62 * i.s + .25; for (let v = -r; v <= r; v += .5) for (let u = -r; u <= r; u += .5) if (u * u + v * v < r * r) mark(i.x + u, i.z + v); } } for (const [u, v, r, t] of SOLID) for (let z = v + .5; z < t; z++) for (let x = u + .5; x < r; x++) mark(x, z);
   for (const [x, z, ry, hw, hd, o] of rects()) { const s = Math.sin(ry), k = Math.cos(ry); for (let v = -hd; v <= hd + .01; v += .5) for (let u = -hw; u <= hw + .01; u += .45) mark(x + u * k + (v + o) * s, z - u * s + (v + o) * k); }
   return { g, w, h, a, c };
 }

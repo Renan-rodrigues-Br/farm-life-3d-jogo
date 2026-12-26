@@ -121,7 +121,7 @@ export function updatePlayer(dt) {
   if (T && play && !G.inside && !G.eating && !G.mount && !G.load) {
     ring.visible = true; ring.position.set(tx, height(tx, tz) + .09, tz); ring.scale.setScalar(T.r); ring.material.opacity = using ? .6 : .2;
     if (T.anim === 'hold' || T.anim === 'pour') { if (using) { kind = T.anim; G.motor = T.motor; player.swing = 1; if (cool <= 0) { cool = T.time; G.byMe = true; T.use(tx, tz, { x: G.px, z: G.pz }); G.byMe = false; G.wearTool(name, T.time); } } else player.swing = 0; }
-    else { if (player.swing <= 0 && using) { player.swing = .0001; player.hit = false; } if (player.swing > 0) { player.swing += dt / T.time; kind = T.anim; if (!player.hit && player.swing > .48) { player.hit = true; G.byMe = true; T.use(tx, tz, { x: G.px, z: G.pz }); G.byMe = false; G.wearTool(name, T.time); } if (player.swing >= 1) player.swing = 0; } }
+    else { if (player.swing <= 0 && using) { player.swing = .0001; player.hit = false; } if (player.swing > 0) { player.swing += dt / T.time; kind = T.anim; if (!player.hit && player.swing > (T.at || .48)) { player.hit = true; G.byMe = true; T.use(tx, tz, { x: G.px, z: G.pz }); G.byMe = false; G.wearTool(name, T.time); } if (player.swing >= 1) player.swing = 0; } }
   }
   if (G.holding) { kind = G.holdAnim || 'hammer'; if (G.holding.x !== undefined) player.ry += angDiff(player.ry, Math.atan2(G.holding.x - G.px, G.holding.z - G.pz)) * (1 - Math.exp(-9 * dt)); }
   if (G.cooking && kind === 'idle') kind = 'sow'; if (G.fishing) { P.pose('hold', dt, 0, 0, 'vara'); return; }

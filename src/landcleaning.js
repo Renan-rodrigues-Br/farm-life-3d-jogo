@@ -5,7 +5,7 @@ import { give } from './inventory.js';
 import { height, level, paint, graded, bump } from './terrain.js';
 import { harvest, till, plant, water, soilState, soil, blocked, restore, CROPS } from './farming.js';
 import * as FX from './effects.js';
-import { sfx } from './audio.js';
+import { sfx } from './audio.js'; import { struck, yieldOf } from './mining.js';
 
 const hintAt = {}; export const hint = (k, t) => { if (G.time - (hintAt[k] ?? -99) > 4) { hintAt[k] = G.time; emit('toast', { t, kind: 'warn' }); } };
 const own = (x, z) => { if (ownedAt(x, z)) return true; hint('own', lotAt(x, z) ? 'Este terreno está à venda. Compre-o na placa da entrada.' : 'Aqui é área pública. Trabalhe dentro do seu terreno.'); return false; };
@@ -16,10 +16,10 @@ export function mow(cells) {
 }
 export function breakItem(it, dmg, x, z) {
   if (it.lot < 0) { hint('own', 'Esta mata é preservada. Use as árvores do seu terreno.'); return false; }
-  const y = height(it.x, it.z); touch(it); const dead = hit(it, dmg, it.x - x, it.z - z);
-  if (it.type === 'rock') { FX.debris(it.x, y + .5, it.z, '#a8a297', 7); sfx('stone'); } else if (it.type === 'bush') { FX.debris(it.x, y + .5, it.z, '#5f9134', 7); sfx('leaf'); } else { FX.debris(it.x, y + .8, it.z, '#c89a63', 6); sfx('chop'); }
+  const y = height(it.x, it.z), rock = it.type === 'rock'; touch(it); const dead = hit(it, dmg, it.x - x, it.z - z);
+  if (rock) struck(it, dmg, x, z, dead); else if (it.type === 'bush') { FX.debris(it.x, y + .5, it.z, '#5f9134', 7); sfx('leaf'); } else { FX.debris(it.x, y + .8, it.z, '#c89a63', 6); sfx('chop'); }
   if (dead) {
-    if (it.type === 'rock') { give('pedra', 5 + Math.round(it.s * 2), [it.x, it.z]); FX.dust(it.x, y + .3, it.z, 10); sfx('crumble'); }
+    if (rock) give('pedra', yieldOf(it), [it.x, it.z]);
     if (it.type === 'bush') give('madeira', 1, [it.x, it.z]); if (it.type === 'stump') give('madeira', 2, [it.x, it.z]); if (it.type === 'tree') sfx('creak');
     emit('clear', it.type);
   }
@@ -29,10 +29,13 @@ G.onTreeLand = it => { const y = height(it.x, it.z); for (let i = 1; i < 6; i++)
 G.onTreeDone = it => { give('madeira', 8 + Math.round(it.s * 3), [it.x + it.fx * 2, it.z + it.fz * 2]); };
 
 const list = (x, z, r) => { const a = []; cellsIn(x, z, r, (c, u, v) => a.push([c, u, v])); return a; };
+const mine = dmg => (x, z, P) => { const b = nearest(x, z, 1.35, ['rock']); if (b) breakItem(b, dmg, P.x, P.z); else sfx('swish'); };
 export const TOOLS = {
   foice: { name: 'Foice', slot: 0, anim: 'swing', time: .52, range: 1.35, r: 1.3, desc: 'Corta mato e colhe milho', use(x, z, P) { if (!own(x, z)) return; const a = list(x, z, 1.3); let n = mow(a); for (const [c] of a) if (harvest(c)) n++; const b = nearest(x, z, 1.1, ['bush']); if (b) breakItem(b, 1, P.x, P.z); sfx(n ? 'cut' : 'swish'); } },
   machado: { name: 'Machado', slot: 1, anim: 'chop', time: .62, range: 1.2, r: .5, desc: 'Derruba árvores, tocos e arbustos', use(x, z, P) { const b = nearest(x, z, 1.35, ['tree', 'stump', 'bush']); if (b) breakItem(b, 1, P.x, P.z); else sfx('swish'); } },
-  picareta: { name: 'Picareta', slot: 2, anim: 'chop', time: .66, range: 1.2, r: .5, desc: 'Quebra pedras', use(x, z, P) { const b = nearest(x, z, 1.35, ['rock']); if (b) breakItem(b, 1, P.x, P.z); else sfx('swish'); } },
+  picareta: { name: 'Picareta', slot: 2, anim: 'chop', time: .66, range: 1.2, r: .5, at: .55, desc: 'Quebra pedras', use: mine(1) },
+  picareta_aco: { name: 'Picareta de aço', slot: 2, price: 420, level: 2, keep: 1, anim: 'chop', time: .64, range: 1.2, r: .5, at: .55, desc: 'O dobro da força em cada golpe', use: mine(2) },
+  picareta_ouro: { name: 'Picareta de mestre', slot: 2, price: 1900, level: 4, keep: 1, anim: 'chop', time: .6, range: 1.2, r: .5, at: .55, desc: 'Três vezes a força: racha rochedos em seis golpes', use: mine(3) },
   enxada: { name: 'Enxada', slot: 3, anim: 'chop', time: .5, range: 1.35, r: 1.15, desc: 'Prepara o solo para plantar', use(x, z) { if (!own(x, z)) return; let n = 0, w = 0; cellsIn(x, z, 1.15, c => { if (till(c)) n++; else if (soilState(c) === 'mato') w++; }); if (n) { FX.dust(x, height(x, z) + .1, z, 5); sfx('dig'); } else { sfx('swish'); if (w) hint('weed', 'Corte o mato antes de arar.'); } } },
   sementes: { name: 'Sementes', slot: 4, anim: 'sow', time: .34, range: 1.35, r: 1.15, desc: 'Planta no solo arado', use(x, z) { if (!own(x, z)) return; let n = 0, need = false; cellsIn(x, z, 1.15, c => { if (soilState(c) !== 'arado') return; if (!G.inv.take(CROPS[G.seed].item, 1)) { need = true; return; } plant(c, G.seed); n++; }); if (n) { sfx('sow'); FX.debris(x, height(x, z) + .4, z, '#ffd23f', 4); } else if (need) hint('seed', 'Acabaram as sementes desta planta. Compre no mercado ou escolha outra na roda de ferramentas.'); else hint('soil', 'Plante em solo arado.'); } },
   regador: { name: 'Regador', slot: 5, anim: 'pour', time: .3, range: 1.35, r: 1.3, desc: 'Molha a plantação', use(x, z) { if (G.water <= 0) { hint('dry', 'Regador vazio. Encha no poço ou no rio.'); return; } let n = 0; cellsIn(x, z, 1.3, c => { if (water(c)) n++; }); G.water = Math.max(0, G.water - 1); FX.splash(x, height(x, z) + .5, z); sfx('water'); emit('inv'); } },
