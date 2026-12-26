@@ -26,7 +26,7 @@ export function initDriveHud() {
 }
 const flash = s => { const n = $(s); n.classList.remove('dfl'); void n.offsetWidth; n.classList.add('dfl'); };
 export function command(c) { const t = cur(); if (c === 'cam') nextVehCam(); else if (c === 'down') { if (!t && V.attached) toggleDown(); } else if (c === 'exit') askOut(t ? leave : exit); }
-const style = () => { const o = opt(); el.style.setProperty('--ds', Math.min(o.size, innerWidth < innerHeight ? (innerWidth - 92) / 292 : innerHeight / 300)); el.style.setProperty('--do', o.op); };
+const style = () => { const o = opt(); document.body.style.setProperty('--ds', Math.min(o.size, innerWidth < innerHeight ? (innerWidth - 92) / 292 : innerHeight / 300)); el.style.setProperty('--do', o.op); };
 /** ações do momento: só o que faz sentido para o que está acoplado */
 function context() {
   const t = cur(), L = [], add = (k, ic, n, f, cls = '', hide) => { act[k] = f; L.push(`<button data-k="${k}" class="${cls}" ${hide ? `aria-label="${n}"` : ''}>${ic}${hide ? '' : `<span>${n}</span>`}</button>`); }; add('motor', IC.motor, D.on ? 'Desligar motor' : 'Ligar motor', () => setEngine(), D.on ? '' : 'off', D.on);
