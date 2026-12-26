@@ -1,5 +1,6 @@
 // PlayerSystem: movimento com Rapier, animação procedural do fazendeiro e uso de ferramentas.
 import * as THREE from 'three';
+import * as H from './horse.js';
 import { G, emit, clamp, damp, angDiff } from './core.js';
 import { model, MAT, skinned, shirtMap, hairMap } from './assets.js';
 import { RAPIER, world, onStep } from './physics.js';
@@ -39,11 +40,11 @@ export function makePerson(shirt) {
   const obj = new THREE.Group(), rig = model('fazendeiro'), j = {}; rig.traverse(o => { const n = o.name.split('_')[0]; j[n] ||= o; }); const sk = skeleton(obj, j, shirt), hv = new THREE.Vector3(), tv = new THREE.Vector3(), te = new THREE.Quaternion(), eu = new THREE.Euler(), q2 = new THREE.Quaternion();
   const st = { t: 0, r: {} }; const set = (n, x = 0, y = 0, z = 0, k = 16, dt = .016) => { const r = j[n]?.rotation; if (!r) return; r.x = damp(r.x, x, k, dt); r.y = damp(r.y, y, k, dt); r.z = damp(r.z, z, k, dt); };
   /** kind: idle, walk, sit, swing, chop, hold, sow, pour, hammer; sp = velocidade; ph = fase 0..1 do golpe */
-  const pose = (kind, dt, sp = 0, ph = 0, tool = null, M = null) => {
+  const pose = (kind, dt, sp = 0, ph = 0, tool = null, M = null, RL = null) => {
     st.t += dt * (sp > .1 ? 3.4 + sp * 1.55 : 1); const s = Math.sin(st.t * 1.35), c = Math.cos(st.t * 1.35), w = clamp(sp / 5.5, 0, 1), am = sp > .1 ? .35 + w * .55 : 0; let hip = .92 + (sp > .1 ? Math.abs(c) * .05 * (1 + w) - .02 : 0);
     let aD = [s * am, 0, -.06], fD = [-.15 - w * .9 * (am ? 1 : 0), 0, 0], aE = [-s * am, 0, .06], fE = [...fD], tr = [w * .16, 0, 0], tp = .25, k = 16;
     if (kind === 'sit') { hip = .92; for (const n of ['E', 'D']) { set('coxa' + n, -1.45, 0, n === 'E' ? .12 : -.12, 20, dt); set('canela' + n, 1.2, 0, 0, 20, dt); } const b = Math.sin(st.t) * .0; aD = [-1.05, 0, .1]; aE = [-1.05, 0, -.1]; fD = [-.35, 0, 0]; fE = [-.35, 0, 0]; tr = [.02 + b, ph * -.12, 0]; }
-    else if (kind === 'ride') { const b = sp > .5 ? Math.abs(Math.sin(st.t * .9)) * .05 * Math.min(1, sp / 6) : 0; hip = .92 + b; for (const n of ['E', 'D']) { set('coxa' + n, -1.02, 0, n === 'E' ? .62 : -.62, 20, dt); set('canela' + n, 1.05, 0, n === 'E' ? -.35 : .35, 20, dt); } aD = [-.75, 0, .12]; aE = [-.75, 0, -.12]; fD = [-.75, 0, 0]; fE = [-.75, 0, 0]; tr = [sp > 7 ? .24 : .05, 0, 0]; }
+    else if (kind === 'ride') { const l = RL?.lean || 0, A = RL?.post, rk = A ? Math.sin(A.ph * 6.283 + .6) * A.m : 0; hip = .92; for (const n of ['E', 'D']) { set('coxa' + n, -1.0 - l * .12, 0, n === 'E' ? .6 : -.6, 20, dt); set('canela' + n, 1.12 + l * .2, 0, n === 'E' ? -.42 : .42, 20, dt); } aD = [-.75, 0, .12]; aE = [-.75, 0, -.12]; fD = [-.75, 0, 0]; fE = [-.75, 0, 0]; tr = [.04 + l * .4 + (A?.g > 1 ? rk * .06 : 0), clamp((RL?.turn || 0) * .16, -.2, .2), 0]; }
     else { set('coxaE', -s * am, 0, 0, 20, dt); set('coxaD', s * am, 0, 0, 20, dt); set('canelaE', am ? Math.max(0, c) * am * 1.5 + .06 : .03, 0, 0, 20, dt); set('canelaD', am ? Math.max(0, -c) * am * 1.5 + .06 : .03, 0, 0, 20, dt); }
     if (kind === 'eat') { k = 11; if (M.seat) { hip = .57; for (const n of ['E', 'D']) { set('coxa' + n, -1.5, 0, n === 'E' ? .1 : -.1, 12, dt); set('canela' + n, 1.45, 0, 0, 12, dt); } } tr = [M.seat ? .2 - M.lift * .06 : .04, 0, 0]; aD = [-.7, 0, -.1]; fD = [-1.1, 0, 0]; if (M.seat) { aE = [-.7, 0, .1]; fE = [-1, 0, 0]; } }
     const hit = ph < .45 ? ph / .45 : 1 - (ph - .45) / .55;
@@ -67,6 +68,7 @@ export function makePerson(shirt) {
     if (kind === 'push' || kind === 'carry') { // as duas mãos no cabo, na barra ou nos lados da caixa
       const G2 = kind === 'carry' ? [.255, 1.0, .4, 0, .15, 1] : tool === 'plat' ? [.3, 1.03, .39, 1, 0, 0] : [.235, .74, .36, 0, -.2, 1]; for (const [s, k] of [['Right', -1], ['Left', 1]]) sk.solve(s, tv.set(G2[0] * k, G2[1], G2[2]).clone(), new THREE.Vector3(G2[3] ? -k : 0, G2[4], G2[5]).normalize(), 1); if (st.held) { st.held.position.set(0, .87, .42); st.held.rotation.set(0, 0, 0); } return;
     }
+    if (kind === 'ride' && RL) { const A = RL.post, nod = A ? Math.sin(A.ph * 6.283 * (A.g ? 1 : 2) + .4) * .03 * A.m : 0, z = .25 + RL.lean * .16 + nod, y = 1.0 + RL.lean * .04; player.hands ||= [new THREE.Vector3(), new THREE.Vector3()]; [['Left', 1], ['Right', -1]].forEach(([n, k], i) => { sk.solve(n, tv.set(k * .085, y, z + (RL.turn || 0) * k * -.03).clone(), hv.set(-k * .25, .1, 1).normalize().clone(), 1); player.hands[i].copy(sk.gripOf(n)); }); return; }
     if (!st.tool) return;
     // duas mãos: posição do cabo em relação ao peito (x: direita é negativo), inclinação, giro e onde a outra mão segura
     let two = null; const long = tool === 'vara' || tool === 'foice' || tool === 'rocadeira' || tool === 'motosserra';
@@ -101,22 +103,22 @@ let jam = 0; const wallHit = (x, y, z, h, r) => !!world.intersectionWithShape({ 
 export function unstick() {
   const t = player.body.translation(); for (let r = .4; r < 16; r += .35) for (let i = 0; i < 20; i++) { const a = i / 20 * 6.283, x = t.x + Math.sin(a) * r, z = t.z + Math.cos(a) * r, y = height(x, z) + .95; if (Math.abs(x) > 112 || Math.abs(z) > 112 || y < 0 || G.blockedAt(x, z) || wallHit(x, y + .1, z, .4, .42)) continue; warp(x, z); vel.x = vel.z = 0; return true; } return false;
 }
-G.unstick = unstick;
+G.unstick = unstick; G.wallHit = wallHit;
 function checkJam(p, dt) { if (G.mode !== 'play' || G.mount || G.load?.cart) { jam = 0; return; } if (!wallHit(p.x, p.y + .12, p.z, .3, .2)) { jam = 0; return; } if ((jam += dt) > .3) { jam = 0; if (unstick()) { sfx('place'); emit('toast', { t: 'Você estava preso na parede e foi para o lado de fora' }); } } }
 export const setSolid = on => col.setEnabled(on);
 function step(dt) {
   if (G.vehicle?.driving || G.eating?.b || G.fishing) return; const play = G.mode === 'play'; let mx = 0, mz = 0; if (play) { const y = camYaw(), s = Math.sin(y), c = Math.cos(y); mx = input.x * c + input.z * s; mz = -input.x * s + input.z * c; }
-  const busy = player.swing > 0 && !TOOLS[curTool()]?.motor; const M = G.mount && G.ride; const sp = M ? (input.run ? M.run : M.v) : (input.run ? 7.2 : 4.3) * (busy ? .35 : 1) * (G.slow || 1) * (G.load?.cart ? G.load.cart.T.v * (input.run ? .75 : 1) : G.load ? .9 : 1); const ac = M ? 4 : 12; vel.x = damp(vel.x, mx * sp, ac, dt); vel.z = damp(vel.z, mz * sp, ac, dt); player.vy -= 18 * dt; if (ground && player.vy < 0) player.vy = -2; if (play && input.jump && ground) { player.vy = 6.2; ground = false; }
+  const busy = player.swing > 0 && !TOOLS[curTool()]?.motor; const M = G.mount && G.ride, HS = M ? H.step(dt, ground) : null; const sp = (input.run ? 7.2 : 4.3) * (busy ? .35 : 1) * (G.slow || 1) * (G.load?.cart ? G.load.cart.T.v * (input.run ? .75 : 1) : G.load ? .9 : 1); if (HS) { vel.x = HS.x; vel.z = HS.z; } else { vel.x = damp(vel.x, mx * sp, 12, dt); vel.z = damp(vel.z, mz * sp, 12, dt); } player.vy -= 18 * dt; if (ground && player.vy < 0) player.vy = -2; if (HS) { if (HS.jump) { player.vy = HS.jump; ground = false; } H.ride.vy = player.vy; } else if (play && input.jump && ground) { player.vy = 6.2; ground = false; }
   checkJam(player.body.translation(), dt); const p = player.body.translation(), lim = 113; let dx = vel.x * dt, dz = vel.z * dt; if (Math.abs(p.x + dx) > lim) dx = 0; if (Math.abs(p.z + dz) > lim) dz = 0; if (height(p.x + dx * 6, p.z + dz * 6) < -1.15 && height(p.x + dx * 6, p.z + dz * 6) < height(p.x, p.z)) { dx = dz = 0; }
   if (G.load?.cart && (dx || dz)) { const s = Math.sin(player.ry), c = Math.cos(player.ry), f = dx * s + dz * c; if (f > 0 && G.pushTest(p.x + s * f * 2, p.z + c * f * 2, player.ry) && !G.pushTest(p.x - s * .3, p.z - c * .3, player.ry)) { dx -= s * f; dz -= c * f; } }
   cc.computeColliderMovement(col, { x: dx, y: player.vy * dt, z: dz }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS); const m = cc.computedMovement(); ground = cc.computedGrounded(); let ny = p.y + m.y; const g = height(p.x, p.z) + .84; if (ny < g - .6) ny = g + .1;
-  player.body.setNextKinematicTranslation({ x: p.x + m.x, y: ny, z: p.z + m.z }); player.speed = damp(player.speed, Math.hypot(m.x, m.z) / dt, 14, dt);
+  player.body.setNextKinematicTranslation({ x: p.x + m.x, y: ny, z: p.z + m.z }); player.speed = damp(player.speed, Math.hypot(m.x, m.z) / dt, 14, dt); if (HS && ground) H.bumped(Math.hypot(m.x, m.z) / dt); G.groundUp = ground ? p.y - .86 - height(p.x, p.z) : 0;
 }
 export function updatePlayer(dt) {
   const V = G.vehicle?.driving, P = player.person; ring.visible = false; if (V) return; if (G.eating && updateEating(G.mode === 'play' ? dt : 0)) return;
   const t = player.body.translation(); const k = 1 - Math.exp(-28 * dt); G.px += (t.x - G.px) * k; G.pz += (t.z - G.pz) * k; G.py += (t.y - .86 - G.py) * k; P.obj.position.set(G.px, G.py + (G.mount ? G.ride.y : 0), G.pz);
   const name = curTool(), T = TOOLS[name], play = G.mode === 'play'; const using = play && input.use && T && !G.load && !G.holding && !G.inside && !G.cooking && !G.eating && !G.mount; cool -= dt; const aim = camYaw() + Math.PI;
-  if (Math.hypot(vel.x, vel.z) > .4 && !(using && input.touch === false && T)) { const r = player.ry + angDiff(player.ry, Math.atan2(vel.x, vel.z)) * (1 - Math.exp(-(G.mount ? 5 : G.load?.cart ? 4.5 : 12) * dt)); if (!G.load?.cart || !G.pushTest(G.px, G.pz, r) || G.pushTest(G.px, G.pz, player.ry)) player.ry = r; } else if (using && !input.touch) player.ry += angDiff(player.ry, aim) * (1 - Math.exp(-14 * dt));
+  if (!G.mount && Math.hypot(vel.x, vel.z) > .4 && !(using && input.touch === false && T)) { const r = player.ry + angDiff(player.ry, Math.atan2(vel.x, vel.z)) * (1 - Math.exp(-(G.mount ? 5 : G.load?.cart ? 4.5 : 12) * dt)); if (!G.load?.cart || !G.pushTest(G.px, G.pz, r) || G.pushTest(G.px, G.pz, player.ry)) player.ry = r; } else if (using && !input.touch) player.ry += angDiff(player.ry, aim) * (1 - Math.exp(-14 * dt));
   P.obj.rotation.y = player.ry; const tx = G.px + Math.sin(player.ry) * (T?.range || 1), tz = G.pz + Math.cos(player.ry) * (T?.range || 1); let kind = player.speed > .3 ? 'walk' : 'idle'; G.motor = null;
   if (T && play && !G.inside && !G.eating && !G.mount && !G.load) {
     ring.visible = true; ring.position.set(tx, height(tx, tz) + .09, tz); ring.scale.setScalar(T.r); ring.material.opacity = using ? .6 : .2;
@@ -125,6 +127,6 @@ export function updatePlayer(dt) {
   }
   if (G.holding) { kind = G.holdAnim || 'hammer'; if (G.holding.x !== undefined) player.ry += angDiff(player.ry, Math.atan2(G.holding.x - G.px, G.holding.z - G.pz)) * (1 - Math.exp(-9 * dt)); }
   if (G.cooking && kind === 'idle') kind = 'sow'; if (G.fishing) { P.pose('hold', dt, 0, 0, 'vara'); return; }
-  if (G.mount) { P.pose('ride', dt, player.speed); return; }
+  if (G.mount) { const L = H.rideLook(); P.pose(L.seat > .35 ? 'ride' : 'idle', dt, player.speed, 0, null, null, L); return; }
   if (G.eating) P.pose('eat', dt, player.speed, 0, null, G.eating.pose); else if (G.load && !G.holding) P.pose(G.load.cart ? 'push' : 'carry', dt, player.speed, 0, G.load.cart?.t); else P.pose(kind, dt, player.speed, player.swing, G.load ? null : name); if (player.speed > 1 && ground) { const s = P.step; if (s * lastStep < 0) sfx('step', player.speed / 6); lastStep = s; }
 }
