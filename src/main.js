@@ -31,7 +31,7 @@ import { eco, newDay, refuel, buyLot, buyTractor } from './economy.js';
 import { prog, initProgression, updateProgression } from './progression.js';
 import { initSky, updateSky, setWeather, W } from './daynight.js';
 import { initAudio, updateAudio, sfx, setVolume, suspend } from './audio.js';
-import { initSave, updateSave, save, readSave, wipe } from './save.js';
+import { initSave, updateSave, save, readSave, wipe, backups, restoreSave, exportSave, importSave } from './save.js';
 import { initSurvival, updateVitals, updateInside, vit, loadVit, homeSpot } from './survival.js';
 import { initEating } from './eating.js';
 import { initLivestock, updateLivestock, simLivestock, loadPen, loadPets, rideAction, petAction, dismount, callHorse, pets, animals, addAnimal, buyAnimal, adopt, mount, horses } from './livestock.js';
@@ -49,7 +49,7 @@ import { initGrass, updateGrass } from './grass.js';
 
 const zoneAt = (x, z) => zones.some(o => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1);
 const $ = s => document.querySelector(s), scene = new THREE.Scene(); let R, rotor;
-G.inv = { take }; G.homeXZ = home; G.dismount = dismount; G.hasPet = () => pets.length > 0; G.vehicle.pos = vpos; G.mountImpl = mountImpl; G.buyLot = buyLot; G.save = q => save(q); G.wipe = wipe; G.enterBuildCam = enterBuildCam; G.xpOf = t => BUILDINGS[t].xp || 0; G.blockedAt = (x, z) => !!blocked[cell(x, z)]; G.reTool = () => player.person.setTool(G.eating || G.mount || G.load || (G.inside && def(G.inside).room) ? null : curTool());
+G.inv = { take }; G.homeXZ = home; G.dismount = dismount; G.hasPet = () => pets.length > 0; G.vehicle.pos = vpos; G.mountImpl = mountImpl; G.buyLot = buyLot; G.save = q => save(q); G.wipe = wipe; G.exportSave = exportSave; G.enterBuildCam = enterBuildCam; G.xpOf = t => BUILDINGS[t].xp || 0; G.blockedAt = (x, z) => !!blocked[cell(x, z)]; G.reTool = () => player.person.setTool(G.eating || G.mount || G.load || (G.inside && def(G.inside).room) ? null : curTool());
 G.setQuality = () => { G.low = G.opts.quality === 'low' || (G.opts.quality === 'auto' && (G.autoLow || matchMedia('(pointer:coarse)').matches)); G.pr = Math.min(devicePixelRatio, G.low ? 1.25 : 1.75); if (R) { R.setPixelRatio(G.pr); resize(); } };
 function resize() { const w = innerWidth, h = innerHeight; R.setSize(w, h); cam.aspect = w / h; cam.fov = w < h ? 68 : 55; cam.updateProjectionMatrix(); if (G.fxU) G.fxU.H.value = h * R.getPixelRatio() * .95; }
 
@@ -126,6 +126,14 @@ function begin(sv) {
   if (sv) { loadTerrain(sv.H, sv.lots.length); for (const c of sv.graded || []) setGraded(c, 1); loadRep(sv.rep); loadTown(sv.town); startVegetation(sv.veg, sv.lots.length); eco.money = sv.money; eco.earned = sv.earned; eco.k = sv.k; eco.sold = sv.sold || {}; eco.orders = sv.orders; delete sv.prog.add; Object.assign(prog, sv.prog); Object.assign(inv, sv.inv); if (sv.fri) Object.assign(fri, sv.fri); if (sv.fri && !sv.desp) for (const k of ['carne', 'frango', 'linguica', 'arroz', 'feijao']) inv[k] = 0; G.share = sv.share || 0; if (sv.kept) G.kept = sv.kept; G.water = sv.water; Object.assign(G.gear, sv.gear); Object.assign(G.wear, sv.wear); Object.assign(G.friends, sv.friends); G.hour = sv.hour; G.day = sv.day; Object.assign(player.owned, sv.owned); player.basic = sv.basic || {}; player.slot = sv.slot; G.hands = sv.slot < 0; for (const b of sv.build) { const o = addBuilding(b.type, b.x, b.z, b.ry, b.stage, b); if (b.type === 'galinheiro' && o.done) loadBirds(o); if (def(o).pen && o.done) loadPen(o); } loadFarming(sv.farm); loadVehicle(sv.veh); setWeather(sv.weather); warp(sv.px, sv.pz, sv.py); loadVit(sv.vit); if (!sv.vit) inv.pao += 3; loadStaff(sv.staff); loadLog(sv.log); loadFleet(sv.fleet); loadZones(sv.zones); loadLock(sv.lock); loadPets(sv.pets); GD.loadGuard(sv.guard); G.rush = sv.rush || 0; QS.loadQuests(sv.quests); FS.loadFishing(sv.fish); NB.loadNeighbors(sv.nb); loadFam(sv.fam); G.seed = sv.seed || 'milho'; G.reTool(); }
   else { startVegetation(null); inv.pao = 3; addBuilding('casa_velha', -9, 2, 0, 5); addBuilding('poco', 1, 3, .4, 5); addBuilding('carroca', -3.2, 10.6, .5, 1); newDay(); }
 }
+/** tela inicial: cópias guardadas, abrir arquivo e aviso quando o navegador não deixou ler a fazenda */
+async function rescue(sv) {
+  const box = $('#recs'), err = $('#err'), use = async p => { try { await p; location.reload(); } catch { err.textContent = 'Não consegui abrir essa cópia.'; } };
+  if (G.readFail) { $('#info').textContent = 'O navegador não deixou ler a sua fazenda agora. Ela não foi apagada.'; $('#play').textContent = 'Tentar de novo'; $('#play').dataset.retry = 1; return; }
+  const L = (await backups()).filter(b => !sv || b.at !== sv.at), add = (t, f) => { const b = document.createElement('button'); b.textContent = t; b.onclick = f; box.append(b); };
+  for (const b of L) add(`Dia ${b.day}, ${money(b.money)}`, () => use(restoreSave(b.k))); add('Abrir arquivo', () => $('#recfile').click()); $('#recfile').onchange = e => { const f = e.target.files[0]; if (f) use(importSave(f)); };
+  const t = $('#rect'); t.hidden = false; t.textContent = !sv && L.length ? 'Recuperar uma fazenda' : 'Cópias guardadas'; box.hidden = !!sv || !L.length; t.onclick = () => { box.hidden = !box.hidden; };
+}
 async function boot() {
   const pr = v => { $('#load i').style.width = v * 100 + '%'; }; await PF.initPlatform();
   R = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: true, powerPreference: 'high-performance', alpha: true }); R.outputEncoding = THREE.sRGBEncoding; R.toneMapping = THREE.CustomToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; G.R = R; G.scene = scene; G.cam = cam; G.frame = () => renderFrame(scene, cam); initPost(R);
@@ -133,8 +141,8 @@ async function boot() {
   makeThumbs(R); R.setClearColor(0, 1); pr(.86); initSky(scene); initTerrain(scene); initEffects(scene); initVegetation(scene); initGrass(scene); initFarming(scene); initMarkers(scene); initConstruction(scene); initAnimals(scene); initSurvival(scene); initEating(scene); initStaff(scene); initCrew(scene); initZones(scene); initLivestock(scene); initDog(); initGuide(scene); initPlates(scene); G.giftAt = giftTarget; initFamily(scene); initVisitors(scene); initTraffic(scene); initVehicle(scene); initPlayer(scene); initLogistics(scene); GD.initGuard(scene); FS.initFishing(scene); NB.initNeighbors(scene); QS.initQuests(); scenery(); begin(sv); pr(.94);
   { const s = new THREE.Scene(); const g = new THREE.Mesh(new THREE.SphereGeometry(50, 16, 12), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 d;void main(){vec3 v=normalize(d);vec3 c=v.y>0.?mix(vec3(.85,.92,.95),vec3(.2,.42,.75),pow(max(v.y,0.),.6)):vec3(.2,.2,.1);c+=vec3(5.,4.4,3.4)*pow(max(dot(v,normalize(vec3(.4,.7,.3))),0.),60.);gl_FragColor=vec4(c,1.);\n#include <encodings_fragment>\n}' })); s.add(g); const p = new THREE.PMREMGenerator(R), e = p.fromScene(s).texture; MAT.metal.envMap = MAT.glass.envMap = e; MAT.metal.needsUpdate = MAT.glass.needsUpdate = true; p.dispose(); }
   initInput($('#c')); UI.initTouch(); initWheel(); initSave(); initProgression(); UI.initUI(); resize(); addEventListener('resize', resize); emit('mode'); updateSky(.016, cam.position, false); R.compile(scene, cam); pr(1); PF.loaded();
-  document.body.classList.add('ready'); $('#play').textContent = sv ? 'Continuar' : 'Começar'; $('#play').hidden = false; $('#new').hidden = !sv; if (sv) $('#info').textContent = `Dia ${sv.day}, ${money(sv.money)}`;
-  const go = () => { initAudio(); G.mode = 'play'; emit('mode'); setYaw(sv ? 0 : -.28, .24); document.body.classList.add('playing'); sfx('stage'); PF.playing(true); UI.hotbar(); }; $('#play').onclick = go; $('#new').onclick = () => { go(); UI.openPanel('reset'); };
+  document.body.classList.add('ready'); $('#play').textContent = sv ? 'Continuar' : 'Começar'; $('#play').hidden = false; $('#new').hidden = !sv; if (sv) $('#info').textContent = `Dia ${sv.day}, ${money(sv.money)}`; await rescue(sv);
+  const go = () => { initAudio(); G.mode = 'play'; emit('mode'); setYaw(sv ? 0 : -.28, .24); document.body.classList.add('playing'); sfx('stage'); PF.playing(true); UI.hotbar(); }; $('#play').onclick = () => $('#play').dataset.retry ? location.reload() : go(); $('#new').onclick = () => { go(); UI.openPanel('reset'); };
   on('mode', () => PF.playing(G.mode === 'play' || G.mode === 'build')); on('built', () => PF.happy()); requestAnimationFrame(frame);
 }
 boot().catch(e => { console.error(e); $('#err').textContent = 'Não foi possível abrir o jogo neste navegador: ' + e.message; });
