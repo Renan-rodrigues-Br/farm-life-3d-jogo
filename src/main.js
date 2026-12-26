@@ -149,6 +149,6 @@ async function boot() {
   const go = () => { try { sessionStorage.removeItem('fresco'); } catch {} endMenu(); player.person.obj.visible = true; initAudio(); G.mode = 'play'; emit('mode'); setYaw(sv ? 0 : -.28, .24); document.body.classList.add('playing'); sfx('stage'); PF.playing(true); UI.hotbar(); }; $('#play').onclick = () => $('#play').dataset.retry ? location.reload() : go(); $('#new').onclick = () => { go(); UI.openPanel('reset'); };
   on('mode', () => PF.playing(G.mode === 'play' || G.mode === 'build')); on('built', () => PF.happy()); requestAnimationFrame(frame);
 }
-boot().catch(e => { console.error(e); $('#err').textContent = 'Não foi possível abrir o jogo neste navegador: ' + e.message; });
+boot().catch(e => { console.error(e); if (window.refresco?.()) return; $('#err').textContent = 'Não foi possível abrir o jogo neste navegador: ' + e.message; });
 document.addEventListener('visibilitychange', () => suspend(document.hidden)); G.tick = tick; G.upgradeCoop = upgradeCoop; G.api = { GD, QS, FS, NB, carts, trucks, addCart, addTruck, board, leave, CT, box, fri, reply, conf, spawnVisitor, spawnClient, pets, animals, addAnimal, buyAnimal, adopt, mount, dismount, horses, callHorse, fam, vit, staff, hireStaff, conf, list, def, V, eco, inv, prog, player, crops, list, input, warp, enter, exit, setYaw, UI, addBuilding, updateFarming, simAnimals, readSave, setWeather, cam, world: () => world };
 if (new URLSearchParams(location.search).has('debug')) window.FL = G;

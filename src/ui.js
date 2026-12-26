@@ -199,7 +199,7 @@ P.addEventListener('pointerdown', e => { if (e.target === P) closePanel(); });
 /* ---------- modo construção ---------- */
 export function enterBuild(type) { if (G.load) return toast({ t: 'Solte a carga para construir', kind: 'warn' }); if (G.vehicle.driving) return toast({ t: 'Desça do trator para construir', kind: 'warn' }); G.mode = 'build'; document.exitPointerLock?.(); build.sel = null; G.enterBuildCam(!type); const sb = type && S.back; if (type) startGhost(type, sb ? sb.x : G.px, sb ? sb.z : G.pz - 6); if (sb) startSat(); S.back = null; emit('mode'); buildUI(); if (!G.tipB) { G.tipB = 1; toast({ t: input.touch ? 'Toque no chão para posicionar. Arraste para mover a vista e use os botões ao lado para girar.' : 'Mova o mouse e clique para marcar a obra. R gira a obra, Q e E giram a vista, T inclina, Esc sai.' }); } }
 /** abre a vista aérea já com a área da ordem na frente do jogador */
-G.markZone = (w, kind) => { enterBuild(); if (G.mode !== 'build') return; const z = newZone(G.px, G.pz - 6, w, kind); focus.x = (z.x0 + z.x1) / 2; focus.z = (z.z0 + z.z1) / 2 + 3; focus.h = 30; };
+G.markZone = (w, kind, s, crop) => { enterBuild(); if (G.mode !== 'build') return; const z = newZone(G.px, G.pz - 6, w, kind); if (crop) z.crop = crop; if (s) sizeZone(s - 10, s - 10); focus.x = (z.x0 + z.x1) / 2; focus.z = (z.z0 + z.z1) / 2 + 3; focus.h = 30; };
 export function leaveBuild() { cancelGhost(); build.sel = null; G.mode = 'play'; $('#bbar').hidden = true; emit('mode'); }
 export function buildUI() {
   const b = $('#bbar'); if (G.mode !== 'build') { b.hidden = true; return; } b.hidden = false; const g = build.ghost, s = build.sel; let h;
