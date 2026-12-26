@@ -17,7 +17,7 @@ export function plan(w, o) { const C = CROPS[o.k], area = o.at === 'arada' ? ope
 /** manda plantar. Devolve o motivo quando não dá */
 export function plantOrder(w, o) {
   const p = plan(w, o), C = CROPS[o.k]; let r = null; if (o.at === 'perto' && !(r = spot(o.s))) return 'Não achei lugar livre desse tamanho. Tente uma roça menor ou marque no mapa.'; if (p.cost && !eco.spend(p.cost)) return 'Falta dinheiro para as sementes.';
-  if (p.kit) G.gear.kit = 1; if (G.gear.kit) toolsOf(w).kit = true; if (p.need) { give(C.item, p.need, [G.px, G.pz]); rushUp(); } if (o.only) onlyRoutine(w, ROCA); else setRoutine(w, ROCA, true); w.crop = o.k;
+  if (p.kit) G.gear.kit = 1; if (G.gear.kit) toolsOf(w).kit = true; if (p.need) { give(C.item, p.need, [G.px, G.pz]); rushUp(); } { const R = G.gear.kit ? ROCA : ROCA.filter(k => k !== 'arar'); if (o.only) onlyRoutine(w, R); else setRoutine(w, R, true); } w.crop = o.k;
   if (o.at === 'arada') { for (const z of zones) if (z.w === w.id) z.crop = o.k; } else if (r) { const z = newZone(r[0] + o.s / 2, r[1] + o.s / 2, w.id); Object.assign(z, { x0: r[0], z0: r[1], x1: r[0] + o.s, z1: r[1] + o.s, crop: o.k }); doneZone(); G.lastPlot = z; }
   if (w._job && !w.bag && !w.cash) w._job = null; w._wait = 0; sfx('place'); emit('save'); return '';
 }
