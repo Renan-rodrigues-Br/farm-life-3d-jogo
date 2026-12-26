@@ -7,7 +7,7 @@ import { items } from './vegetation.js';
 // copas de árvore entre o jogador e a câmera: aproxima a câmera em vez de entrar nas folhas
 function canopy(o, x, y, z, L) { let d = L; for (const i of items) { if (!i.alive || i.fall || i.type !== 'tree') continue; const ax = i.x - o.x, az = i.z - o.z; if (ax * ax + az * az > 170) continue; const h = { mangueira: 3.3, ipe: 4.2, eucalipto: 5.2 }[i.kind] * i.s, r = { mangueira: 2.1, ipe: 1.8, eucalipto: 1.4 }[i.kind] * i.s, ay = height(i.x, i.z) + h - o.y, t = ax * x + ay * y + az * z, q = ax * ax + ay * ay + az * az - t * t; if (t <= 0 || q > r * r || ax * ax + ay * ay + az * az < r * r) continue; d = Math.min(d, Math.max(2.2, t - Math.sqrt(r * r - q) - .2)); } return d; }
 export const cam = new THREE.PerspectiveCamera(55, 1, .15, 900); let yaw = 0, pitch = .3, dist = 6.2, shake = 0, near = 6, ins = 0, eat = 0, top = 0, fd = 7, free = 0; const tgt = new THREE.Vector3(), foc = { x: 0, z: 0, h: 30, yaw: 0, ty: 0, tilt: .62, low: false }, v = new THREE.Vector3(), ray = new THREE.Raycaster();
-export const camYaw = () => yaw; export const setYaw = (y, p = .3) => { yaw = y; pitch = p; tgt.set(0, -99, 0); }; export const focus = foc;
+export const camYaw = () => yaw; export const syncYaw = y => { yaw = Math.atan2(Math.sin(y), Math.cos(y)); }; export const setYaw = (y, p = .3) => { yaw = y; pitch = p; tgt.set(0, -99, 0); }; export const focus = foc;
 G.shake = (a, x, z) => { shake = Math.max(shake, a * clamp(1 - Math.hypot(x - G.px, z - G.pz) / 25, 0, 1)); };
 /** tamanho dos balões: encolhem quando a câmera está perto, para não tapar a cena */
 G.near = p => clamp(cam.position.distanceTo(p) / 9, .5, 1);
@@ -16,6 +16,9 @@ export function enterBuildCam(all) { foc.x = G.px; foc.z = G.pz - 3; foc.h = 22;
 export const VIEWS = ['Normal', 'De cima', 'De perto', 'Livre']; export function cycleView() { G.opts.cam = ((G.opts.cam | 0) + 1) % 4; if (G.opts.cam === 3) { fd = 7; pitch = .45; } return VIEWS[G.opts.cam]; }
 export function groundAt(px, py) { ray.setFromCamera({ x: px / innerWidth * 2 - 1, y: -(py / innerHeight * 2 - 1) }, cam); const o = ray.ray.origin, d = ray.ray.direction; if (d.y > -.02) return null; let y = .3; for (let i = 0; i < 4; i++) { const t = (y - o.y) / d.y; v.copy(o).addScaledVector(d, t); y = height(v.x, v.z); } return [v.x, v.z]; }
 export function updateCamera(dt) {
+  if (G.mode === 'build' && foc.sat) { // satélite: reto para baixo, arrasto na medida do dedo e pinça proporcional
+    const k = 1.0411 * foc.h / innerHeight, sp = dt * foc.h * .7; foc.x = clamp(foc.x + input.x * sp - input.panX * k, -HALF, HALF); foc.z = clamp(foc.z + input.z * sp - input.panY * k, -HALF - 20, HALF + 90); foc.h = clamp(foc.h * Math.exp(input.zoom * .11), 18, foc.max()); const f = foc.snap ? 1 : 1 - Math.exp(-14 * dt); foc.snap = false; v.set(foc.x, foc.h, foc.z); cam.position.lerp(v, f); cam.rotation.set(-Math.PI / 2, 0, 0); return;
+  }
   if (G.mode === 'build') {
     const k = foc.h / 620; foc.ty += input.twist * -1 + input.orbit * dt * 1.8; foc.yaw = damp(foc.yaw, foc.ty, 9, dt); foc.tilt = damp(foc.tilt, foc.low ? 1.5 : .62, 6, dt); const c = Math.cos(foc.yaw), s = Math.sin(foc.yaw), mx = input.x * dt * foc.h * .9 - input.panX * k * 1.5, mz = input.z * dt * foc.h * .9 - input.panY * k * 1.8;
     foc.x = clamp(foc.x + mx * c + mz * s, -HALF, HALF); foc.z = clamp(foc.z - mx * s + mz * c, -HALF, HALF); foc.h = clamp(foc.h + input.zoom * 2.2, 9, 82); const hh = foc.h * (foc.low ? .72 : 1);

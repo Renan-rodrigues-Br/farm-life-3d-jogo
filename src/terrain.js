@@ -35,6 +35,8 @@ export function paint(x, z, r, ch, val, add) {
   }
   maskDirty = true;
 }
+/** piso sob os pneus: 'terra' (arada), 'rua' (estrada e calçamento) ou 'grama' */
+export const groundKind = (x, z) => { const i = Math.round((x + HALF) * 2 - .5), j = Math.round((z + HALF) * 2 - .5); if (i < 0 || j < 0 || i >= M || j >= M) return 'grama'; const k = (i + j * M) * 4; return mask[k + 2] > 120 ? 'rua' : mask[k] > 110 ? 'terra' : 'grama'; };
 export function paintCell(c, ch, val) { const i = (c % N) * 2, j = Math.floor(c / N) * 2; for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) mask[(i + a + (j + b) * M) * 4 + ch] = val; maskDirty = true; }
 /* chão nivelado: fica como terra lisa e clara até arar, construir ou o mato voltar */
 export const graded = new Uint8Array(N * N); export function setGraded(c, on) { if (c < 0 || graded[c] === on) return; graded[c] = on; paintCell(c, 1, on ? 255 : 0); }
