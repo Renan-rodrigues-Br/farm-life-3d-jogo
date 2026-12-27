@@ -34,7 +34,7 @@ const PENS = {
 };
 const STN = ['Fundação', 'Cercado', 'Paredes', 'Telhado', 'Acabamento'];
 for (const [k, p] of Object.entries(PENS)) { const b = -p.N + .35, h = p.W / 2; BUILDINGS[k] = { name: p.name, w: 2 * p.N + .4, d: 2 * p.N + .4, xp: p.xp, level: p.level, desc: p.desc, pen: p, cap: p.cap, fence: p.N, stages: p.st.map(([madeira, pedra, rs = 0], i) => ({ name: STN[i], madeira, pedra, rs })), solid: [[0, 1.2, b, h, 1.2, .08], [-h, 1.2, b + p.dp / 2, .08, 1.2, p.dp / 2], [h, 1.2, b + p.dp / 2, .08, 1.2, p.dp / 2], [p.N - 1.4, .4, .4, .3, .4, p.N < 4 ? .65 : 1.2], ...(k === 'haras' ? [[p.N - 1.4, .4, 4, .3, .4, 1.2]] : []), ...(k === 'cercadinho' ? [] : [[-(p.N - 1.3), .3, .6, .45, .3, .45]])] }; }
-export const pens = () => list.filter(b => def(b).pen); const herd = b => (b.data.an ||= []);
+export const pens = () => list.filter(b => def(b).pen); export const herd = b => (b.data.an ||= []);
 export const animals = () => pens().flatMap(b => b.data.an || []);
 /** abrigos que servem para a espécie; cavalos e burros também moram no haras */
 export const homesOf = k => SPECIES[k].ride ? ['haras', 'estabulo'] : [SPECIES[k].pen];
@@ -60,7 +60,7 @@ export function loadPen(b) { for (const h of herd(b)) { h._o && scene.remove(h._
 on('moved', b => { if (def(b).pen) loadPen(b); }); on('unbuild', b => { for (const h of b.data.an || []) { h._o && scene.remove(h._o); untag(h); } });
 G.extraCap = () => animals().filter(h => h.k === 'burro').length * 60 + (G.vehicle.impl.reboque ? 250 : 0);
 export const MEAT = { porco: ['linguica', 5], vaca: ['carne', 10], ovelha: ['carne', 4], cabra: ['carne', 4], pato: ['frango', 2], coelho: ['carne', 1] };
-export function slaughterAnimal(b, h) { const [k, n] = MEAT[h.k]; herd(b).splice(herd(b).indexOf(h), 1); scene.remove(h._o); untag(h); give(k, n, [b.x, b.z]); sfx('chop'); emit('save'); }
+export function slaughterAnimal(b, h) { const [k, n] = MEAT[h.k]; herd(b).splice(herd(b).indexOf(h), 1); scene.remove(h._o); untag(h); G.giveMeat(k, n, [b.x, b.z]); sfx('chop'); emit('save'); }
 /** abrigos com bicho passando fome ou sede agora */
 export function hungry() { const r = []; for (const b of list) { const A = b.data.birds || b.data.an; if (!A?.length) continue; const f = A.filter(h => h.food < 25).length, w = A.filter(h => h.water < 25).length; if (f || w) r.push({ b, n: Math.max(f, w), f, w, s: Math.max(...A.map(h => h.sick || 0)) }); } return r.sort((a, b) => b.s - a.s); }
 

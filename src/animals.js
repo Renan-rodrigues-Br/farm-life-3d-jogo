@@ -39,7 +39,7 @@ export const DIE = 1500; export function starve(b, h, dt) {
   if (!h.sick) h.w1 = h.w2 = 0; if (bad && h.sick > .05 && !h.w1) { h.w1 = 1; sfx('error'); emit('toast', { t: `${h.name} está enfraquecendo sem ${what}`, kind: 'warn' }); } if (bad && h.sick > .65 && !h.w2) { h.w2 = 1; sfx('error'); emit('toast', { t: `${h.name} pode morrer! Leve ${what} logo.`, kind: 'warn' }); }
   if (h.sick >= 1) { const A = b.data.birds?.includes(h) ? b.data.birds : b.data.an; if (h === G.mount) G.dismount(); A.splice(A.indexOf(h), 1); h._o && scene.remove(h._o); if (h._tag) scene.remove(h._tag); emit('toast', { t: `${h.name} morreu de fome ou sede`, kind: 'warn' }); emit('died'); emit('save'); }
 }
-export const slaughter = (b, h) => { b.data.birds.splice(b.data.birds.indexOf(h), 1); scene.remove(h._o); if (h._tag) scene.remove(h._tag); give('frango', 2, [b.x, b.z]); sfx('chop'); emit('save'); };
+export const slaughter = (b, h) => { b.data.birds.splice(b.data.birds.indexOf(h), 1); scene.remove(h._o); if (h._tag) scene.remove(h._tag); G.giveMeat('frango', 2, [b.x, b.z]); sfx('chop'); emit('save'); };
 /** cada galinha tem o seu apetite: umas ficam com fome bem antes das outras */
 export const appetite = h => .62 + Math.abs(Math.sin(h.id * 78.233) * 43758.5453 % 1) * .85;
 /** lógica de vida, também usada ao dormir (dt grande em passos) */
