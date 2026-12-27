@@ -146,6 +146,8 @@ body:not(.touch).drive #bcam{display:none}
 /* avisos por cima dos painéis */
 #ptoast{position:fixed;left:50%;bottom:calc(84px + var(--sb));transform:translateX(-50%);width:max-content;max-width:min(420px,86vw);z-index:7;pointer-events:none}#ptoast .toast{box-shadow:0 0 0 2px #17392c,0 6px 18px #0006}
 .up1{background:#dff3ea;border-radius:12px}.cst span{display:inline-block;margin-right:9px;white-space:nowrap}.cst img{width:24px!important;height:24px!important;vertical-align:middle}#wheel .nm{font-size:12.5px;paint-order:stroke;stroke:#0e261d;stroke-width:3px}#wheel .nm.dk{fill:#3d2900;stroke:none}
+/* desenho de área */
+#bbar .zr button{font-size:16px}#bbar .dz button{font-size:15px;min-height:42px;padding:0 11px}#bbar .dz .tira{background:#b3392c}#bbar .dz{gap:5px;width:100%}
 /* porteira */
 .hshow.gt img{transform:none}.gm{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:7px}.gm button{display:grid;text-align:left;align-content:start;padding:9px 12px;border-radius:12px;background:#fff6da;border:2px solid #e8c97a}.gm .on{border-color:var(--teal);background:#dff3ea}.gm button:last-child{grid-column:1/-1}.gm b{font-size:16px}.gm small{font-size:13px}.gnm{width:100%;padding:10px 12px;border-radius:10px;border:2px solid #e8c97a;background:#fff;color:#2b2211;font:700 17px inherit;font-family:inherit}
 /* pedras */
@@ -180,7 +182,7 @@ body:not(.touch).drive #bcam{display:none}
 <div id="panel" hidden></div><div id="ptoast" role="status"></div><div id="fade"></div>
 <script>/* arquivos antigos no cache misturados com os novos: baixa tudo de novo e recarrega uma vez */
 try { performance.setResourceTimingBufferSize(900); } catch (_) {}
-window.refresco = function () { try { if (sessionStorage.getItem('fresco')) return false; sessionStorage.setItem('fresco', '1'); } catch (_) { return false; } var L = performance.getEntriesByType('resource').map(function (r) { return r.name; }).filter(function (n) { return /\/(src|models)\//.test(n); }); Promise.all(L.map(function (u) { return fetch(u, { cache: 'reload' }).catch(function () {}); })).then(function () { location.reload(); }); return true; };
+window.refresco = function () { try { var k = +sessionStorage.getItem('fresco') || 0; if (k > 2) return false; sessionStorage.setItem('fresco', k + 1); /* primeiro os programas, depois os modelos: pode precisar de mais de uma vez */ } catch (_) { return false; } var L = performance.getEntriesByType('resource').map(function (r) { return r.name; }).filter(function (n) { return /\/(src|models)\//.test(n); }); Promise.all(L.map(function (u) { return fetch(u, { cache: 'reload' }).catch(function () {}); })).then(function () { location.reload(); }); return true; };
 addEventListener('error', function (e) { if (/does not provide an export|Importing binding name|import not found|doesn't provide an export/i.test(e.message || '')) window.refresco(); });
 </script>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>

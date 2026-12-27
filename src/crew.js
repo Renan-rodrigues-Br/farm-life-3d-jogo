@@ -12,7 +12,7 @@ import { V, vpos, setPose, lend, storeImpl, stored } from './vehicle.js'; import
 import { fixedBox, drop } from './physics.js';
 import { eco } from './economy.js';
 import { staff, canDo, conf, walk, did } from './staff.js';
-import { zones, zoneOf, allowed, cropAt, banned } from './zones.js';
+import { zones, zoneOf, allowed, cropAt, banned, within } from './zones.js';
 import { canUse, broken, use, wantFix, toolsOf } from './toolshed.js';
 import * as FX from './effects.js';
 import { sfx } from './audio.js';
@@ -47,7 +47,7 @@ export const saveFleet = () => fleet.map(m => ({ bn: m.driver ? null : m.bn, bx:
 /* ---- o que há para fazer com máquina ---- */
 const owned = (x, z) => !!ownedAt(x, z, .5);
 function wants(w, k) {
-  const L = []; if (k === 'arar' && zones.length) { for (const o of zones) for (let z = o.z0; z < o.z1; z++) for (let x = o.x0; x < o.x1; x++) { const c = cell(x + .5, z + .5); if (soilState(c) === 'livre' && !banned(c) && allowed(w, c, 'arar')) L.push(c); } return L; }
+  const L = []; if (k === 'arar' && zones.length) { for (const o of zones) for (let z = o.z0; z < o.z1; z++) for (let x = o.x0; x < o.x1; x++) { const c = cell(x + .5, z + .5); if (within(o, c) && soilState(c) === 'livre' && !banned(c) && allowed(w, c, 'arar')) L.push(c); } return L; }
   if (k === 'arar') { let n = 0, z0 = 1e9, z1 = -1e9, x0 = 1e9, x1 = -1e9; for (let c = 0; c < soil.length; c++) if (soil[c]) { n++; const x = cellX(c), z = cellZ(c); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } if (!n || n >= conf.campo) return L; for (let z = z0; z <= z1; z++) for (let x = x0 - 3; x <= x1 + 3; x++) { const c = cell(x, z); if (c >= 0 && soilState(c) === 'livre' && !banned(c)) L.push(c); } return L; }
   if (k === 'mato') { if (room('palha') < 20) return L; for (let c = 0; c < veg.length; c++) if (veg[c] && owned(cellX(c), cellZ(c)) && allowed(w, c) && (canDo(w).mato || zoneOf(c))) L.push(c); return L; }
   if (k === 'colher' && room('milho') < 20) return L;
