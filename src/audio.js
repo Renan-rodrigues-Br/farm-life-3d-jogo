@@ -1,15 +1,26 @@
 // AudioSystem: sons sintetizados e gravações (samples.js), com motor e ambiente contínuos.
 import { G, clamp } from './core.js'; import { SAMPLES } from './samples.js';
 let A, out, nb, eng, amb = {}; const last = {};
+/* No iPhone, o som de jogo na web obedece à chave de silencioso. Pedir "reprodução" faz ele tocar como música e vídeo. */
+let mute = null; function unlock() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
+  if (!navigator.audioSession && /iP(hone|ad|od)|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) { if (!mute) { const n = 4000, b = new Uint8Array(44 + n).fill(128), v = new DataView(b.buffer), w = (o, t) => { for (let i = 0; i < 4; i++) b[o + i] = t.charCodeAt(i); }; w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true); mute = document.createElement('audio'); mute.loop = true; mute.setAttribute('playsinline', ''); mute.src = URL.createObjectURL(new Blob([b], { type: 'audio/wav' })); } mute.play().catch(() => {}); }
+  if (A && A.state !== 'running' && !document.hidden) { A.resume().catch(() => {}); try { const q = A.createBufferSource(); q.buffer = A.createBuffer(1, 1, 22050); q.connect(A.destination); q.start(); } catch {} }
+}
+/* o navegador pode calar o jogo ao trocar de aba, receber ligação ou bloquear a tela: qualquer toque liga de novo */
+for (const e of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(e, () => { if (A && (A.state !== 'running' || (mute && mute.paused))) unlock(); }, true);
+export const soundState = () => !A ? 'off' : A.state;
+/** toca três notas e diz se o navegador liberou o som */
+export async function testSound() { initAudio(); if (A && A.state !== 'running') await Promise.race([A.resume().catch(() => {}), new Promise(k => setTimeout(k, 600))]); if (!A || A.state !== 'running') return 'O navegador bloqueou o som. Veja se a aba não está silenciada e toque de novo.'; if (G.opts.volume < .05) return 'O volume do jogo está no zero. Aumente no controle acima.'; const t = A.currentTime; [523, 659, 784].forEach((f, i) => tn(t + i * .16, .3, 'triangle', f, f, .4)); return 'Tocando. Se não ouviu, aumente o volume do aparelho e confira a chave de silencioso.'; }
 export function initAudio() {
-  if (A) { A.resume(); return; } try { A = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
+  if (A) { unlock(); return; } try { A = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; } unlock();
   out = A.createGain(); out.gain.value = G.opts.volume; const cp = A.createDynamicsCompressor(); out.connect(cp); cp.connect(A.destination); nb = A.createBuffer(1, A.sampleRate * 2, A.sampleRate); const d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   eng = { o: A.createOscillator(), o2: A.createOscillator(), g: A.createGain(), f: A.createBiquadFilter() }; eng.o.type = 'sawtooth'; eng.o2.type = 'square'; eng.g.gain.value = 0; eng.f.type = 'lowpass'; eng.f.frequency.value = 400; eng.o.connect(eng.f); eng.o2.connect(eng.f); eng.f.connect(eng.g); eng.g.connect(out); eng.o.start(); eng.o2.start();
   const loop = (type, fr, q) => { const s = A.createBufferSource(), f = A.createBiquadFilter(), g = A.createGain(); s.buffer = nb; s.loop = true; f.type = type; f.frequency.value = fr; f.Q.value = q; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(out); s.start(); return g; }; amb.wind = loop('lowpass', 320, .4); amb.rain = loop('highpass', 2400, .3); amb.river = loop('bandpass', 700, .6);
   for (const k in SAMPLES) { const b = atob(SAMPLES[k]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); A.decodeAudioData(u.buffer, d => { buf[k] = d; if (LOOPS[k]) amb[k] = tape(k, LOOPS[k]); }, () => {}); }
 }
 /* gravações: tocar uma vez, ou em volta sem emenda */
-const buf = {}, LOOPS = { flock: 8.6, trim: 4.6, trimcut: 4.4 };
+const buf = {}, LOOPS = { flock: 8.6, trim: 4.6, trimgo: 4.0548, capim: 3.2 }, br = { th: 0, ld: 0, idle: 0 };
 function tape(k, L) { const s = A.createBufferSource(), g = A.createGain(); s.buffer = buf[k]; s.loop = true; s.loopStart = .1; s.loopEnd = .1 + L; g.gain.value = 0; s.connect(g); g.connect(out); s.start(0, .1); return { g, s }; }
 function tk(t, k, v, rate = 1, pan = 0) { const b = buf[k]; if (!b) return false; const s = A.createBufferSource(), g = A.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = v; s.connect(g); if (pan && A.createStereoPanner) { const p = A.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(out); } else g.connect(out); s.start(t); return true; }
 const any = (...L) => L[Math.random() * L.length | 0]; let now = { r: 1, p: 0 }; const rec = (n, v0, alt) => (t, v) => { tk(t, typeof n === 'function' ? n() : n, v * v0, now.r, now.p) || alt?.(t, v); };
@@ -34,7 +45,9 @@ export function sfx(k, v = 1) { v *= G.far ?? 1; if (v < .03) return; if (!A || 
 let bt = 2;
 export function updateAudio(dt, m) {
   if (!A) return; const t = A.currentTime, set = (p, v) => p.setTargetAtTime(v, t, .08);
-  { const T = amb.trim, C = amb.trimcut, on = m.motor === 'trim' && T && C; if (T) { set(T.g.gain, on ? .34 - .16 * m.cut : 0); T.s.playbackRate.setTargetAtTime(1.12 + .1 * m.cut, t, .15); } if (C) set(C.g.gain, on ? .42 * m.cut : 0); if (amb.flock) set(amb.flock.g.gain, .5 * (m.flock || 0)); if (on) m = { ...m, motor: null }; } if (m.motor === 'tractor') { set(eng.o.frequency, 34 + m.rpm * 46); set(eng.o2.frequency, 17 + m.rpm * 23); set(eng.f.frequency, 220 + m.rpm * 420); set(eng.g.gain, .13 + m.rpm * .06); } else if (m.motor) { const b = m.motor === 'saw' ? 95 : 135; set(eng.o.frequency, b * (m.on ? 1.5 : .8)); set(eng.o2.frequency, b * (m.on ? 1.51 : .81)); set(eng.f.frequency, m.on ? 2300 : 900); set(eng.g.gain, m.on ? .07 : .022); } else set(eng.g.gain, 0);
+  { /* roçadeira: um motor só. Lenta (trim) e acelerada (trimgo) trocam de lugar; o capim picado entra por cima quando a lâmina pega mato */
+    const T = amb.trim, C = amb.trimgo, M = amb.capim, on = m.motor === 'trim' && T && C; br.idle = on ? 1.6 : Math.max(0, br.idle - dt); br.th += ((on ? 1 : 0) - br.th) * (1 - Math.exp(-dt * (on ? 9 : 4))); br.ld += ((on ? Math.min(1, m.cut * 1.8) : 0) - br.ld) * (1 - Math.exp(-dt * (m.cut > .3 ? 14 : 5))); const h = br.th, l = br.ld, w = Math.sin(G.time * 5.3) * .012 + Math.sin(G.time * 13.7) * .008; if (T) { set(T.g.gain, br.idle ? .24 * Math.sqrt(1 - h) * Math.min(1, br.idle) : 0); T.s.playbackRate.value = 1 + .5 * h; } if (C) { set(C.g.gain, h > .02 ? Math.sqrt(h) * (.3 - .05 * l) : 0); C.s.playbackRate.value = .72 + .3 * h - .11 * l + w * (.4 + l); } if (M) { set(M.g.gain, .62 * l); M.s.playbackRate.value = .94 + .12 * l + w * 3; }
+    if (amb.flock) set(amb.flock.g.gain, .5 * (m.flock || 0)); if (on) m = { ...m, motor: null }; } if (m.motor === 'tractor') { set(eng.o.frequency, 34 + m.rpm * 46); set(eng.o2.frequency, 17 + m.rpm * 23); set(eng.f.frequency, 220 + m.rpm * 420); set(eng.g.gain, .13 + m.rpm * .06); } else if (m.motor) { const b = m.motor === 'saw' ? 95 : 135; set(eng.o.frequency, b * (m.on ? 1.5 : .8)); set(eng.o2.frequency, b * (m.on ? 1.51 : .81)); set(eng.f.frequency, m.on ? 2300 : 900); set(eng.g.gain, m.on ? .07 : .022); } else set(eng.g.gain, 0);
   set(amb.wind.gain, .035 + .05 * m.storm); set(amb.rain.gain, .14 * m.rain); set(amb.river.gain, .13 * clamp(1 - m.river / 34, 0, 1));
   if ((bt -= dt) < 0) { bt = m.night ? .7 + Math.random() : 2 + Math.random() * 5; if (m.rain < .3) sfx(m.night ? 'cricket' : 'bird'); }
 }
