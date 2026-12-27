@@ -2,7 +2,7 @@
 import { G, emit, on } from './core.js';
 export const ITEMS = {
   palha: { name: 'Palha', price: 2, thumb: 'palha' }, madeira: { name: 'Madeira', price: 5, thumb: 'toras' }, pedra: { name: 'Pedra', price: 6, thumb: 'pedraA' },
-  semente: { name: 'Semente de milho', price: 0, thumb: 'sementes' }, milho: { name: 'Milho', price: 7, thumb: 'milho' }, ovo: { name: 'Ovo', price: 12, thumb: 'ovo' },
+  semente: { name: 'Semente de milho', price: 0, thumb: 'sem_milho' }, milho: { name: 'Milho', price: 7, thumb: 'milho' }, ovo: { name: 'Ovo', price: 12, thumb: 'ovo' },
   sem_girassol: { name: 'Semente de girassol', price: 0, thumb: 'sem_girassol' }, sem_rosa: { name: 'Muda de rosa', price: 0, thumb: 'sem_rosa' }, girassol: { name: 'Girassol', price: 13, thumb: 'girassol' }, rosa: { name: 'Rosa', price: 21, thumb: 'rosa' },
   laranja: { name: 'Laranja', price: 9, thumb: 'laranja' }, manga: { name: 'Manga', price: 12, thumb: 'manga' }, goiaba: { name: 'Goiaba', price: 10, thumb: 'goiaba' }, banana: { name: 'Banana', price: 8, thumb: 'banana' }, banana_frita: { name: 'Banana frita', price: 34, thumb: 'banana_frita' }, bolo_banana: { name: 'Bolo de banana', price: 96, thumb: 'bolo_banana' },
   leite: { name: 'Leite', price: 16, thumb: 'leite' }, leite_cabra: { name: 'Leite de cabra', price: 19, thumb: 'leite_cabra' }, la: { name: 'Lã', price: 34, thumb: 'la' }, ovo_pato: { name: 'Ovo de pato', price: 17, thumb: 'ovo_pato' }, adubo: { name: 'Adubo', price: 14, thumb: 'adubo' }, queijo: { name: 'Queijo', price: 68, thumb: 'queijo' },

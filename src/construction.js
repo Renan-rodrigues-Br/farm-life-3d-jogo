@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { G, emit, cell, cellsIn, cellsRect, cellX, cellZ, ownedAt, clamp, damp, HALF, money, gateway, inLake } from './core.js';
 import { model, MAT } from './assets.js';
 import { height, paintCell, flattenRect } from './terrain.js';
-import { veg, setBare, items } from './vegetation.js';
+import { veg, setBare, items, cutWeed } from './vegetation.js'; import { breakItem } from './landcleaning.js';
 import { soil, crops, blocked, untill, water } from './farming.js';
 import { fixedBox, fixedRamp, fixedCyl, drop } from './physics.js';
 import { inv, take, give, waterCap, STORES } from './inventory.js';
@@ -78,12 +78,12 @@ export function removeBuilding(b) { scene.remove(b.obj); b.cols.forEach(drop); l
 // colisão entre retângulos orientados
 const corners = (d, x, z, ry) => [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => { const u = a * d.w / 2, v = b * d.d / 2, c = Math.cos(ry), s = Math.sin(ry); return [x + u * c + v * s, z - u * s + v * c]; });
 function overlap(A, B) { for (const P of [A, B]) for (let i = 0; i < 2; i++) { const nx = P[i + 1][1] - P[i][1], nz = P[i][0] - P[i + 1][0]; const pr = Q => Q.map(q => q[0] * nx + q[1] * nz); const a = pr(A), b = pr(B); if (Math.max(...a) <= Math.min(...b) + 1e-3 || Math.max(...b) <= Math.min(...a) + 1e-3) return false; } return true; }
-export function validate(type, x, z, ry, ignore, D = ignore ? def(ignore) : BUILDINGS[type]) {
-  const C = corners(D, x, z, ry), l = ownedAt(x, z); if (!l || C.some(([u, v]) => !ownedAt(u, v))) return 'Fora do seu terreno'; if (C.concat([[x, z]]).some(([u, v]) => inLake(u, v, 1.15))) return 'Aqui é o lago'; if (type === 'celeiro' && list.filter(b => b !== ignore && b.type === type && ownedAt(b.x, b.z) === l).length >= 2) return 'Este terreno já tem 2 celeiros. Use outro terreno';
-  for (const b of list) if (b !== ignore && overlap(corners({ w: D.w - (D.quick ? .3 : 0), d: D.d }, x, z, ry), corners(def(b), b.x, b.z, b.ry))) return 'Em cima de outra construção';
-  for (const it of items) if (it.alive && it.lot >= 0) { const dx = it.x - x, dz = it.z - z, u = dx * Math.cos(ry) - dz * Math.sin(ry), v = dx * Math.sin(ry) + dz * Math.cos(ry); if (Math.abs(u) < D.w / 2 + .4 && Math.abs(v) < D.d / 2 + .4) return { tree: 'Há uma árvore no caminho', rock: 'Há uma pedra no caminho', bush: 'Há um arbusto no caminho', stump: 'Há um toco no caminho' }[it.type]; }
+export function validate(type, x, z, ry, ignore, D = ignore ? def(ignore) : BUILDINGS[type], soft = false) {
+  const C = corners(D, x, z, ry), l = ownedAt(x, z); if (!l || C.some(([u, v]) => !ownedAt(u, v))) return soft ? 'Não cabe: passa da divisa do terreno' : 'Fora do seu terreno'; if (C.concat([[x, z]]).some(([u, v]) => inLake(u, v, 1.15))) return 'Aqui é o lago'; if (type === 'celeiro' && list.filter(b => b !== ignore && b.type === type && ownedAt(b.x, b.z) === l).length >= 2) return 'Este terreno já tem 2 celeiros. Use outro terreno';
+  for (const b of list) if (b !== ignore && overlap(corners({ w: D.w - (D.quick ? .3 : 0), d: D.d }, x, z, ry), corners(def(b), b.x, b.z, b.ry))) return soft ? `Encosta em outra construção: ${def(b).name.toLowerCase()}` : 'Em cima de outra construção';
+  for (const it of items) if (it.alive && it.lot >= 0 && !(soft && ['bush', 'stump'].includes(it.type))) { const dx = it.x - x, dz = it.z - z, u = dx * Math.cos(ry) - dz * Math.sin(ry), v = dx * Math.sin(ry) + dz * Math.cos(ry); if (Math.abs(u) < D.w / 2 + .4 && Math.abs(v) < D.d / 2 + .4) return { tree: 'Há uma árvore no caminho', rock: 'Há uma pedra no caminho', bush: 'Há um arbusto no caminho', stump: 'Há um toco no caminho' }[it.type]; }
   let w = 0, cr = false, lo = 99, hi = -99, road = false; cellsRect(x, z, ry, D.w / 2, D.d / 2, (c, u, v) => { if (veg[c]) w++; if (crops.has(c)) cr = true; const h = height(u, v); lo = Math.min(lo, h); hi = Math.max(hi, h); const q = ownedAt(u, v); if (q && gateway(q, u, v, 2.5, 6)) road = true; });
-  if (w) return `Corte o mato primeiro (faltam ${w} m²)`; if (cr) return 'Há plantação aqui'; if (road) return 'Deixe a entrada livre'; if (hi - lo > .55) return 'Terreno irregular: use a grade niveladora'; return '';
+  if (soft) return road ? 'Tapa a entrada do terreno' : ''; if (w) return `Corte o mato primeiro (faltam ${w} m²)`; if (cr) return 'Há plantação aqui'; if (road) return 'Deixe a entrada livre'; if (hi - lo > .55) return 'Terreno irregular: use a grade niveladora'; return '';
 }
 // modo construção
 let ghost = null; export const build = { ghost: null, sel: null, err: '' }; let okM, badM;
@@ -92,15 +92,15 @@ export function initConstruction(sc) {
 }
 // seta amarela no chão: aponta a frente (a porta) da construção
 const arrow = (() => { const s = new THREE.Shape(); s.moveTo(-.35, 0); s.lineTo(-.35, -1.1); s.lineTo(-.95, -1.1); s.lineTo(0, -2.2); s.lineTo(.95, -1.1); s.lineTo(.35, -1.1); s.lineTo(.35, 0); const g = new THREE.ShapeGeometry(s); g.rotateX(-Math.PI / 2); return g; })(), frontM = new THREE.MeshBasicMaterial({ color: '#ffb400', side: THREE.DoubleSide, depthTest: false, transparent: true, toneMapped: false });
-export function startGhost(type, x, z, moving) { cancelGhost(); const D = moving ? def(moving) : BUILDINGS[type], o = model(D.model || type); o.traverse(m => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = false; } }); const pl = new THREE.Mesh(new THREE.BoxGeometry(D.w, .06, D.d), okM); pl.position.y = .1; o.add(pl); if (!D.orchard && type !== 'cerca') { const A = new THREE.Mesh(arrow, frontM); A.position.set(0, .22, D.d / 2 + .5); A.renderOrder = 9; A.userData.keep = 1; o.add(A); } o.rotation.y = moving ? moving.ry : 0; scene.add(o); G.viewAt?.(x, z); ghost = build.ghost = { type, o, x, z, ry: moving ? moving.ry : 0, moving }; if (moving) moving.obj.visible = false; moveGhost(x, z); }
+export function startGhost(type, x, z, moving, big) { cancelGhost(); const D = big || (moving ? def(moving) : BUILDINGS[type]), o = model(D.model || type); o.traverse(m => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = false; } }); const pl = new THREE.Mesh(new THREE.BoxGeometry(D.w, .06, D.d), okM); pl.position.y = .1; o.add(pl); if (!D.orchard && type !== 'cerca') { const A = new THREE.Mesh(arrow, frontM); A.position.set(0, .22, D.d / 2 + .5); A.renderOrder = 9; A.userData.keep = 1; o.add(A); } o.rotation.y = moving ? moving.ry : 0; scene.add(o); G.viewAt?.(x, z); ghost = build.ghost = { type, o, x, z, ry: moving ? moving.ry : 0, moving, big }; if (moving) moving.obj.visible = false; moveGhost(x, z); }
 export function cancelGhost() { if (!ghost) return; scene.remove(ghost.o); if (ghost.moving) ghost.moving.obj.visible = true; ghost = build.ghost = null; emit('buildui'); }
 export function moveGhost(x, z) { if (!ghost) return; if (G.opts.snap) { x = Math.round(x * 2) / 2; z = Math.round(z * 2) / 2; } ghost.x = clamp(x, -HALF, HALF); ghost.z = clamp(z, -HALF, HALF); checkGhost(); }
 export function rotateGhost(d = 1) { if (ghost) { ghost.ry = (ghost.ry + d * Math.PI / (G.opts.snap ? 4 : 12)) % (Math.PI * 2); checkGhost(); sfx('tick'); } }
-function checkGhost() { const g = ghost; build.err = validate(g.type, g.x, g.z, g.ry, g.moving); g.o.position.set(g.x, height(g.x, g.z), g.z); const m = build.err ? badM : okM; g.o.traverse(o => { if (o.isMesh && !o.userData.keep) o.material = m; }); emit('buildui'); }
+function checkGhost() { const g = ghost; build.err = g.big ? validate(g.type, g.x, g.z, g.ry, g.moving, g.big, true) : validate(g.type, g.x, g.z, g.ry, g.moving); g.o.position.set(g.x, height(g.x, g.z), g.z); const m = build.err ? badM : okM; g.o.traverse(o => { if (o.isMesh && !o.userData.keep) o.material = m; }); emit('buildui'); }
 export function confirmGhost() {
   if (!ghost) return; checkGhost(); if (build.err) { sfx('error'); emit('toast', { t: build.err, kind: 'warn' }); return; }
-  const { type, x, z, ry, moving } = ghost; scene.remove(ghost.o); ghost = build.ghost = null; sfx('place');
-  if (moving) { const s = { ...moving }; removeBuilding(moving); const b = addBuilding(type, x, z, ry, s.stage, { id: s.id, prog: s.prog, paid: s.paid, hired: s.hired, data: s.data }); emit('moved', b); }
+  const { type, x, z, ry, moving, big } = ghost; scene.remove(ghost.o); ghost = build.ghost = null; sfx('place');
+  if (moving) { const s = { ...moving }; removeBuilding(moving); const b = addBuilding(type, x, z, ry, s.stage, { id: s.id, prog: s.prog, paid: s.paid, hired: s.hired, data: s.data }); emit('moved', b); if (big) { build.sel = null; emit('leavebuild'); upgradeCoop(b); return; } }
   else { addBuilding(type, x, z, ry, 0); emit('placed', type); emit('toast', { t: BUILDINGS[type].orchard ? 'Siga a placa amarela até o X para plantar a muda.' : `Obra de ${BUILDINGS[type].name.toLowerCase()} marcada. Siga a placa amarela e leve os materiais até o X.` }); if (type === 'cerca') startGhost(type, x + 3 * Math.cos(ry), z - 3 * Math.sin(ry)), ghost && (ghost.ry = ry, checkGhost()); }
   emit('buildui'); emit('save');
 }
@@ -130,11 +130,19 @@ export function work(b, dt) {
     if (b.done) { if (D.tier > 0 && list.some(o => o !== b && o.done && def(o).tier !== undefined && def(o).tier < D.tier)) { G.newHome = b; setTimeout(() => emit('open', 'novacasa'), 1600); } b.hired = false; FX.confetti(b.x, b.y + 3, b.z); sfx('fanfare'); emit('built', b); emit('save'); } else if (b === build.sel) emit('buildui');
   }
 }
+/** o que impede ampliar onde está, ou vazio. Mato, plantas, tocos e desnível não impedem: a obra limpa e nivela */
+export const coopBlock = b => { const L = GA.levels[b.data.lvl || 1]; return L ? validate(b.type, b.x, b.z, b.ry, b, L, true) : ''; };
+/** leva o galinheiro para um lugar onde o tamanho novo cabe e já começa a ampliar */
+export const moveBigger = b => startGhost(b.type, b.x, b.z, b, GA.levels[b.data.lvl || 1]);
+function clearFor(L, b) {
+  cellsRect(b.x, b.z, b.ry, L.w / 2 + .3, L.d / 2 + .3, c => { cutWeed(c); untill(c); }); for (const it of items) if (it.alive && ['bush', 'stump'].includes(it.type)) { const dx = it.x - b.x, dz = it.z - b.z, u = dx * Math.cos(b.ry) - dz * Math.sin(b.ry), v = dx * Math.sin(b.ry) + dz * Math.cos(b.ry); if (Math.abs(u) < L.w / 2 + .5 && Math.abs(v) < L.d / 2 + .5) { for (let i = 0; i < 40 && it.alive; i++) breakItem(it, 1, b.x, b.z); } }
+  flattenRect(b.x, b.z, b.ry, L.w / 2 + .2, L.d / 2 + .2, b.y + .06);
+}
 /** ampliação do galinheiro: paga, reserva a área e o jogador martela até ficar pronta */
 export function upgradeCoop(b) {
-  const L = GA.levels[b.data.lvl || 1]; if (!L || b.data.up) return; const err = validate(b.type, b.x, b.z, b.ry, b, L); if (err) { sfx('error'); return emit('toast', { t: `Não dá para ampliar aqui: ${err.toLowerCase()}. Limpe em volta ou mova o galinheiro na vista aérea.`, kind: 'warn' }); }
+  const L = GA.levels[b.data.lvl || 1]; if (!L || b.data.up) return; const err = coopBlock(b); if (err) { sfx('error'); return emit('toast', { t: `Não dá para ampliar aqui. ${err}. Escolha outro lugar.`, kind: 'warn' }); }
   const f = []; if (inv.madeira < L.up.madeira) f.push(`${L.up.madeira - inv.madeira} madeira`); if (inv.pedra < L.up.pedra) f.push(`${L.up.pedra - inv.pedra} pedra`); if (G.eco.money < L.up.rs) f.push(money(L.up.rs - G.eco.money)); if (G.offerLack('Ampliar galinheiro', L.up, L.up.rs, () => upgradeCoop(b))) return; if (f.length) { sfx('error'); return emit('toast', { t: 'Falta ' + f.join(' e '), kind: 'warn' }); }
-  take('madeira', L.up.madeira); take('pedra', L.up.pedra); G.eco.spend(L.up.rs); b.data.up = .001; footprint(L, b.x, b.z, b.ry, true); b.scaf.visible = true; sfx('place'); emit('toast', { t: 'Materiais entregues. Martele no galinheiro para ampliar.' }); emit('save');
+  take('madeira', L.up.madeira); take('pedra', L.up.pedra); G.eco.spend(L.up.rs); b.data.up = .001; clearFor(L, b); footprint(L, b.x, b.z, b.ry, true); b.scaf.visible = true; sfx('place'); emit('toast', { t: 'Materiais entregues. Martele no galinheiro para ampliar.' }); emit('save');
 }
 function workUp(b, dt) {
   b.data.up += dt / 9; if ((hamT -= dt) < 0) { hamT = .34; sfx('hammer'); FX.dust(b.x + (Math.random() - .5) * 6, b.y + 1, b.z + (Math.random() - .5) * 6, 2); }
