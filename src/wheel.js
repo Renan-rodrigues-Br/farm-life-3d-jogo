@@ -10,7 +10,7 @@ import { sfx } from './audio.js';
 const $ = s => document.querySelector(s), SL = [-1, 0, 1, 2, 3, 4, 5, 6], R0 = 58, R1 = 150, HAND = '<path d="M8 12V5.5a1.5 1.5 0 013 0V11m0-6.5a1.5 1.5 0 013 0V11m0-5a1.5 1.5 0 013 0v8a6 6 0 01-6 6c-3 0-4.500-1.500-6-4l-1.700-3a1.500 1.500 0 012.600-1.500L8 13" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linejoin="round"/>';
 let open = false, sel = -1, cx = 0, cy = 0, held = false, wasTab = false, moved = 0, born = 0, sk = '', slid = false;
 const face = i => { const k = i < 0 ? null : toolOf(i); return k === 'sementes' ? ITEMS[CROPS[G.seed].item].thumb : k; }, count = i => i === 4 ? inv[CROPS[G.seed].item] : i === 5 ? Math.ceil(G.water) : null;
-const SHORT = { picareta_aco: 'Pic. de aço', picareta_ouro: 'Pic. mestre' }, name = i => { const k = i < 0 ? null : toolOf(i); return !k ? 'Mãos' : SHORT[k] || TOOLS[k].name; };
+const SHORT = { machado_aco: 'Mach. de aço', machado_ouro: 'Mach. mestre', picareta_aco: 'Pic. de aço', picareta_ouro: 'Pic. mestre' }, name = i => { const k = i < 0 ? null : toolOf(i); return !k ? 'Mãos' : SHORT[k] || TOOLS[k].name; };
 const pt = (a, r) => `${(Math.sin(a) * r).toFixed(1)} ${(-Math.cos(a) * r).toFixed(1)}`;
 function paint() {
   const w = Math.PI / 4, n = $('#wheel'), i = sel, k = i < 0 ? null : toolOf(i), c = count(i);

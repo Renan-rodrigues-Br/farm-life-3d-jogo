@@ -5,7 +5,7 @@ import { give } from './inventory.js';
 import { height, level, paint, graded, bump } from './terrain.js';
 import { harvest, till, plant, water, soilState, soil, blocked, restore, CROPS } from './farming.js';
 import * as FX from './effects.js';
-import { sfx } from './audio.js'; import { struck, yieldOf } from './mining.js';
+import { sfx } from './audio.js'; import { struck, chopped, yieldOf, logsOf } from './mining.js';
 
 const hintAt = {}; export const hint = (k, t) => { if (G.time - (hintAt[k] ?? -99) > 4) { hintAt[k] = G.time; emit('toast', { t, kind: 'warn' }); } };
 const own = (x, z) => { if (ownedAt(x, z)) return true; hint('own', lotAt(x, z) ? 'Este terreno está à venda. Compre-o na placa da entrada.' : 'Aqui é área pública. Trabalhe dentro do seu terreno.'); return false; };
@@ -17,22 +17,25 @@ export function mow(cells) {
 export function breakItem(it, dmg, x, z) {
   if (it.lot < 0) { hint('own', 'Esta mata é preservada. Use as árvores do seu terreno.'); return false; }
   const y = height(it.x, it.z), rock = it.type === 'rock'; touch(it); const dead = hit(it, dmg, it.x - x, it.z - z);
-  if (rock) struck(it, dmg, x, z, dead); else if (it.type === 'bush') { FX.debris(it.x, y + .5, it.z, '#5f9134', 7); sfx('leaf'); } else { FX.debris(it.x, y + .8, it.z, '#c89a63', 6); sfx('chop'); }
+  if (rock) struck(it, dmg, x, z, dead); else if (it.type === 'bush') { FX.debris(it.x, y + .5, it.z, '#5f9134', 7); sfx('leaf'); } else chopped(it, dmg, x, z, dead);
   if (dead) {
     if (rock) give('pedra', yieldOf(it), [it.x, it.z]);
-    if (it.type === 'bush') give('madeira', 1, [it.x, it.z]); if (it.type === 'stump') give('madeira', 2, [it.x, it.z]); if (it.type === 'tree') sfx('creak');
+    if (it.type === 'bush') give('madeira', 1, [it.x, it.z]); if (it.type === 'stump') give('madeira', 2, [it.x, it.z]);
     emit('clear', it.type);
   }
   return true;
 }
-G.onTreeLand = it => { const y = height(it.x, it.z); for (let i = 1; i < 6; i++) FX.dust(it.x + it.fx * i, y + .3, it.z + it.fz * i, 5); FX.debris(it.x + it.fx * 4, y + .7, it.z + it.fz * 4, it.kind === 'ipe' ? '#ffd83a' : '#6fa53a', 26); sfx('thud'); G.shake?.(.35, it.x, it.z); };
-G.onTreeDone = it => { give('madeira', 8 + Math.round(it.s * 3), [it.x + it.fx * 2, it.z + it.fz * 2]); };
+G.onTreeLand = it => { const y = height(it.x, it.z); const B = Math.max(1, it.s); for (let i = 1; i < 6 * B; i++) FX.dust(it.x + it.fx * i, y + .3, it.z + it.fz * i, 5); FX.debris(it.x + it.fx * 4, y + .7, it.z + it.fz * 4, it.kind === 'ipe' ? '#ffd83a' : '#6fa53a', 26 * B | 0); sfx('thud', .8 + .25 * B); G.shake?.(.35 * B, it.x, it.z); };
+G.onTreeDone = it => { give('madeira', it._logs || 11, [it.x + it.fx * 2, it.z + it.fz * 2]); };
 
 const list = (x, z, r) => { const a = []; cellsIn(x, z, r, (c, u, v) => a.push([c, u, v])); return a; };
 const mine = dmg => (x, z, P) => { const b = nearest(x, z, 1.35, ['rock']); if (b) breakItem(b, dmg, P.x, P.z); else sfx('swish'); };
+const axe = dmg => (x, z, P) => { const b = nearest(x, z, 1.35, ['tree', 'stump', 'bush']); if (b) breakItem(b, dmg, P.x, P.z); else sfx('swish'); };
 export const TOOLS = {
   foice: { name: 'Foice', slot: 0, anim: 'swing', time: .52, range: 1.35, r: 1.3, desc: 'Corta mato e colhe milho', use(x, z, P) { if (!own(x, z)) return; const a = list(x, z, 1.3); let n = mow(a); for (const [c] of a) if (harvest(c)) n++; const b = nearest(x, z, 1.1, ['bush']); if (b) breakItem(b, 1, P.x, P.z); sfx(n ? 'cut' : 'swish'); } },
-  machado: { name: 'Machado', slot: 1, anim: 'chop', time: .62, range: 1.2, r: .5, desc: 'Derruba árvores, tocos e arbustos', use(x, z, P) { const b = nearest(x, z, 1.35, ['tree', 'stump', 'bush']); if (b) breakItem(b, 1, P.x, P.z); else sfx('swish'); } },
+  machado: { name: 'Machado', slot: 1, anim: 'chop', time: .62, range: 1.2, r: .5, desc: 'Derruba árvores, tocos e arbustos', use: axe(1) },
+  machado_aco: { name: 'Machado de aço', slot: 1, price: 380, level: 2, keep: 1, anim: 'chop', time: .6, range: 1.2, r: .5, desc: 'O dobro da força em cada machadada', use: axe(2) },
+  machado_ouro: { name: 'Machado de mestre', slot: 1, price: 1700, level: 4, keep: 1, anim: 'chop', time: .57, range: 1.2, r: .5, desc: 'Três vezes a força: derruba uma centenária em seis golpes', use: axe(3) },
   picareta: { name: 'Picareta', slot: 2, anim: 'chop', time: .66, range: 1.2, r: .5, at: .55, desc: 'Quebra pedras', use: mine(1) },
   picareta_aco: { name: 'Picareta de aço', slot: 2, price: 420, level: 2, keep: 1, anim: 'chop', time: .64, range: 1.2, r: .5, at: .55, desc: 'O dobro da força em cada golpe', use: mine(2) },
   picareta_ouro: { name: 'Picareta de mestre', slot: 2, price: 1900, level: 4, keep: 1, anim: 'chop', time: .6, range: 1.2, r: .5, at: .55, desc: 'Três vezes a força: racha rochedos em seis golpes', use: mine(3) },

@@ -4,15 +4,15 @@ import { G, HALF, N, clamp, lerp, smooth, noise, fbm, cell, LOTS, MARKET, CITY, 
 import { grass as seaG } from './season.js';
 import { setGround } from './physics.js';
 
-const V = N + 1, M = 480; export const H = new Float32Array(V * V);
+const V = N + 1, M = N * 2; export const H = new Float32Array(V * V);
 export const riverZ = x => -64 + 8 * Math.sin(x * .025); const riverW = x => 6 + 15 * Math.exp(-(((x - 45) / 26) ** 2));
 const lotEdge = (x, z) => { let d = 99; for (const l of LOTS) d = Math.min(d, Math.max(l.x0 - x, x - l.x1, l.z0 - z, z - l.z1)); return d; };
 export function baseHeight(x, z) {
   const e = Math.max(Math.abs(x), Math.abs(z)), ld = lotEdge(x, z);
   let h = .1 + fbm(x * .035 + 40, z * .035 + 12) * 1.3;
   h = lerp(.25 + (noise(x * .16 + 5, z * .16) - .5) * .62 + (noise(x * .05, z * .05 + 3) - .5) * .4, h, smooth(0, 7, ld));
-  h += smooth(86, 135, e) * smooth(0, 22, ld) * 15 * (.35 + fbm(x * .02, z * .02)) + smooth(130, 330, e) * 75 * Math.pow(fbm(x * .008 + 3, z * .008), 1.3);
-  h = lerp(h, .2, (1 - smooth(4.5, 9, Math.abs(z - 36.5))) * (1 - smooth(84, 112, Math.abs(x))));                                         // estrada
+  h += smooth(146, 195, e) * smooth(0, 22, ld) * 15 * (.35 + fbm(x * .02, z * .02)) + smooth(190, 390, e) * 75 * Math.pow(fbm(x * .008 + 3, z * .008), 1.3);
+  h = lerp(h, .2, (1 - smooth(4.5, 9, Math.abs(z - 36.5))) * (1 - smooth(144, 172, Math.abs(x))));                                         // estrada
   h = lerp(h, .2, (1 - smooth(17, 25, Math.abs(x - 17))) * (1 - smooth(9, 14, Math.abs(z - 49))));  // pátio do mercado
   h = lerp(h, .2, (1 - smooth(0, 4, CITY.x0 - x)) * (1 - smooth(0, 60, x - CITY.x1)) * (1 - smooth(0, 7, CITY.z0 - z)) * (1 - smooth(0, z > 34 ? 14 : 6, z - CITY.z1)));  // pátio da cidade
   for (const l of LOTS) if (l.id === 5) { if (z > 36 && z < 72) h = lerp(h, .2, (1 - smooth(3, 6, Math.abs(x - l.gateX))) * (1 - smooth(68, 72, z))); } else if (l.far) h = lerp(h, .2, (1 - smooth(2.5, 5, Math.abs(z - NORTH))) * (1 - smooth(2, 8, Math.max(-82 - x, x - 112)))); else if (l.south) { if (z > 36 && z < 54) h = lerp(h, .2, (1 - smooth(2.5, 5, Math.abs(x - l.gateX))) * (1 - smooth(46, 51, z))); } else if (z > 20 && z < 38) h = lerp(h, .2, (1 - smooth(2.5, 5, Math.abs(x - l.gateX))) * smooth(20, 25, z));
@@ -102,8 +102,8 @@ export function initTerrain(scene) {
     const m = new THREE.Mesh(g, mat); m.ci = i; m.cj = j; m.receiveShadow = true; fillChunk(m); chunks.push(m); scene.add(m);
   }
   // relevo distante
-  const S = 12, K = 70, P = [], I = []; const o = -S * K / 2;
-  for (let j = 0; j <= K; j++) for (let i = 0; i <= K; i++) { const x = o + i * S, z = o + j * S, e = Math.max(Math.abs(x), Math.abs(z)); P.push(x, baseHeight(x, z) - (e < 121 ? 1 : 0), z); }
+  const S = 12, K = 78, P = [], I = []; const o = -S * K / 2;
+  for (let j = 0; j <= K; j++) for (let i = 0; i <= K; i++) { const x = o + i * S, z = o + j * S, e = Math.max(Math.abs(x), Math.abs(z)); P.push(x, baseHeight(x, z) - (e < HALF + 1 ? 1 : 0), z); }
   for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) { const x = o + (i + .5) * S, z = o + (j + .5) * S; if (Math.max(Math.abs(x), Math.abs(z)) < HALF) continue; const a = i + j * (K + 1), b = a + K + 1; I.push(a, b, a + 1, a + 1, b, b + 1); }
   const g = new THREE.BufferGeometry(); g.setIndex(I); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); scene.add(new THREE.Mesh(g, mat));
   // estradas e pátio
@@ -112,7 +112,7 @@ export function initTerrain(scene) {
   for (const l of LOTS) if (!l.far) for (let z = l.south ? 37 : 22; z <= (l.south ? 49 : 36); z++) paint(l.gateX, z, 1.9, 2, 255);
   for (let x = 1; x <= 38; x++) for (let z = 40; z <= 52; z += 1) paint(x, z, 1.6, 2, 235);
   for (let x = CITY.x0 + 2; x <= CITY.x1; x++) for (let z = 13; z <= CITY.z1; z++) paint(x, z, 1.6, 2, 235); for (let z = 30; z <= 37; z++) for (let x = CITY.gate - 3; x <= CITY.gate + 3; x++) paint(x, z, 1.4, 2, 255);
-  for (let x = 84; x <= 117; x++) for (let z = -46; z <= -9; z++) paint(x, z, 1.1, 2, 255); for (let z = -10; z <= 13; z++) for (let x = 84; x <= 87; x++) paint(x, z, 1, 2, 255);
+  for (let x = CITY.x0; x <= CITY.x1; x++) for (let z = -46; z <= -9; z++) paint(x, z, 1.1, 2, 255); for (let z = -10; z <= 13; z++) for (let x = CITY.x0; x <= CITY.x0 + 3; x++) paint(x, z, 1, 2, 255);
   // água
   const wm = new THREE.ShaderMaterial({
     transparent: true, fog: false, uniforms: G.waterU = { t: { value: 0 }, sun: { value: new THREE.Vector3(0, 1, 0) }, sky: { value: new THREE.Color() }, fogC: { value: new THREE.Color() }, light: { value: 1 }, fogD: { value: .004 } },
@@ -126,30 +126,30 @@ export function initTerrain(scene) {
       #include <tonemapping_fragment>
       #include <encodings_fragment>
       }` });
-  const wg = new THREE.PlaneGeometry(520, 74); wg.rotateX(-Math.PI / 2); const wa = new THREE.Mesh(wg, wm); wa.position.set(0, -.6, -64); scene.add(wa); for (const l of LOTS) if (l.lake) { const g = new THREE.CircleGeometry(1, 40); g.rotateX(-Math.PI / 2); g.scale(l.lake[2] * 1.16, 1, l.lake[3] * 1.16); const o = new THREE.Mesh(g, wm); o.position.set(l.lake[0], -.55, l.lake[1]); scene.add(o); }
+  const wg = new THREE.PlaneGeometry(700, 74); wg.rotateX(-Math.PI / 2); const wa = new THREE.Mesh(wg, wm); wa.position.set(0, -.6, -64); scene.add(wa); for (const l of LOTS) if (l.lake) { const g = new THREE.CircleGeometry(1, 40); g.rotateX(-Math.PI / 2); g.scale(l.lake[2] * 1.16, 1, l.lake[3] * 1.16); const o = new THREE.Mesh(g, wm); o.position.set(l.lake[0], -.55, l.lake[1]); scene.add(o); }
   setGround(H);
 }
 /** nivela o solo numa faixa, aproximando cada vértice da média local; devolve quanto mudou */
-let physDirty = false, physWait = 0;
+let physDirty = false, physWait = 0, box = null; const touchBox = (x, z, r) => { box ||= [1e9, 1e9, -1e9, -1e9]; box = [Math.min(box[0], x - r), Math.min(box[1], z - r), Math.max(box[2], x + r), Math.max(box[3], z + r)]; };
 export function level(x, z, r, k, target) {
   let s = 0, n = 0, ch = 0; const lo = Math.floor;
   const each = f => { for (let j = lo(z - r); j <= z + r + 1; j++) for (let i = lo(x - r); i <= x + r + 1; i++) if (Math.hypot(i - x, j - z) <= r && ownedAt(i, j, 1)) f(i + HALF + (j + HALF) * V); };
   if (target === undefined) { each(q => { s += H[q]; n++; }); if (!n) return 0; target = lerp(s / n, .25, .25); }
   each(q => { const d = (target - H[q]) * k; H[q] += d; ch += Math.abs(d); });
-  if (ch > .001) { const a = lo((x - r - 2 + HALF) / CH), b = lo((x + r + 2 + HALF) / CH), c = lo((z - r - 2 + HALF) / CH), d = lo((z + r + 2 + HALF) / CH); for (const m of chunks) if (m.ci >= a && m.ci <= b && m.cj >= c && m.cj <= d) m.dirty = true; physDirty = true; }
+  if (ch > .001) { const a = lo((x - r - 2 + HALF) / CH), b = lo((x + r + 2 + HALF) / CH), c = lo((z - r - 2 + HALF) / CH), d = lo((z + r + 2 + HALF) / CH); for (const m of chunks) if (m.ci >= a && m.ci <= b && m.cj >= c && m.cj <= d) m.dirty = true; physDirty = true; touchBox(x, z, r + 2); }
   return ch;
 }
 /** aplaina um retângulo orientado (base de casa e celeiro), com borda suave */
 export function flattenRect(x, z, ry, hw, hd, target, fe = 2) {
   const s = Math.sin(ry), c = Math.cos(ry), r = Math.hypot(hw, hd) + fe, lo = Math.floor;
   for (let j = lo(z - r); j <= z + r + 1; j++) for (let i = lo(x - r); i <= x + r + 1; i++) { if (Math.abs(i) > HALF || Math.abs(j) > HALF) continue; const dx = i - x, dz = j - z, d = Math.max(Math.abs(dx * c - dz * s) - hw, Math.abs(dx * s + dz * c) - hd, 0); if (d < fe) { const q = i + HALF + (j + HALF) * V; H[q] = lerp(H[q], target, 1 - smooth(0, fe, d)); } }
-  const a = lo((x - r - 2 + HALF) / CH), b = lo((x + r + 2 + HALF) / CH), e = lo((z - r - 2 + HALF) / CH), f = lo((z + r + 2 + HALF) / CH); for (const m of chunks) if (m.ci >= a && m.ci <= b && m.cj >= e && m.cj <= f) m.dirty = true; physDirty = true; physWait = 0;
+  const a = lo((x - r - 2 + HALF) / CH), b = lo((x + r + 2 + HALF) / CH), e = lo((z - r - 2 + HALF) / CH), f = lo((z + r + 2 + HALF) / CH); for (const m of chunks) if (m.ci >= a && m.ci <= b && m.cj >= e && m.cj <= f) m.dirty = true; physDirty = true; physWait = 0; touchBox(x, z, r + 2);
 }
 export function updateTerrain(dt) {
   if (maskDirty && (maskWait -= dt) <= 0) { maskT.needsUpdate = true; maskDirty = false; maskWait = .12; }
-  if (physDirty && (physWait -= dt) <= 0) { for (const m of chunks) if (m.dirty) { fillChunk(m); m.dirty = false; } setGround(H); tH.needsUpdate = true; physDirty = false; physWait = .35; G.veg?.relift(); }
+  if (physDirty && (physWait -= dt) <= 0) { for (const m of chunks) if (m.dirty) { fillChunk(m); m.dirty = false; } setGround(H); tH.needsUpdate = true; physDirty = false; physWait = .35; G.veg?.relift(box); box = null; }
 }
 export const saveTerrain = () => Float32Array.from(H);
 const resetH = (x0, x1, z0, z1) => { for (let z = Math.max(-HALF, z0); z <= Math.min(HALF, z1); z++) for (let x = Math.max(-HALF, x0); x <= Math.min(HALF, x1); x++) if (!lotAt(x, z, -1)?.owned) H[x + HALF + (z + HALF) * V] = baseHeight(x, z); };
-export function loadTerrain(h, lots = 9) { H.set(h); if (lots < 9) { resetH(-HALF, HALF, -HALF, -40); resetH(-42, 70, 41, HALF); } if (lots < 5) for (const l of LOTS) if (l.south) for (let z = 40; z <= l.z1 + 24; z++) for (let x = l.x0 - 24; x <= l.x1 + 24; x++) if (Math.abs(x) <= HALF && z <= HALF) H[x + HALF + (z + HALF) * V] = baseHeight(x, z); for (let z = CITY.z0 - 9; z <= CITY.z1 + 15; z++) for (let x = CITY.x0 - 3; x <= HALF; x++) H[x + HALF + (z + HALF) * V] = baseHeight(x, z); /* a cidade nasceu depois dos primeiros salvamentos */ chunks.forEach(fillChunk); setGround(H); tH.needsUpdate = true; }
+export function loadTerrain(h, lots = 9) { if (h.length !== H.length) { /* mapa antigo, menor: só o chão das suas terras vem junto, o resto nasce de novo */ const W = Math.sqrt(h.length), o = (W - 1) / 2; for (let z = -o; z <= o; z++) for (let x = -o; x <= o; x++) if (lotAt(x, z, -1)?.owned) H[x + HALF + (z + HALF) * V] = h[x + o + (z + o) * W]; chunks.forEach(fillChunk); setGround(H); tH.needsUpdate = true; return; } H.set(h); if (lots < 9) { resetH(-HALF, HALF, -HALF, -40); resetH(-42, 70, 41, HALF); } if (lots < 5) for (const l of LOTS) if (l.south) for (let z = 40; z <= l.z1 + 24; z++) for (let x = l.x0 - 24; x <= l.x1 + 24; x++) if (Math.abs(x) <= HALF && z <= HALF) H[x + HALF + (z + HALF) * V] = baseHeight(x, z); for (let z = CITY.z0 - 9; z <= CITY.z1 + 15; z++) for (let x = CITY.x0 - 3; x <= HALF; x++) H[x + HALF + (z + HALF) * V] = baseHeight(x, z); /* a cidade nasceu depois dos primeiros salvamentos */ chunks.forEach(fillChunk); setGround(H); tH.needsUpdate = true; }
 export const mapColor = (x, z) => { const h = height(x, z); if (h < -.5) return [70, 150, 175]; if (maskAt(x, z, 2) > 120) return [205, 160, 110]; if (maskAt(x, z, 0) > 120) return [120, 76, 48]; if (maskAt(x, z, 1) > 120) return [226, 178, 112]; const s = clamp(h * 5, -5, 60); return [112 - s * .4, 150 - s * .5, 62]; };

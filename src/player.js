@@ -1,7 +1,7 @@
 // PlayerSystem: movimento com Rapier, animação procedural do fazendeiro e uso de ferramentas.
 import * as THREE from 'three';
 import * as H from './horse.js';
-import { G, emit, clamp, damp, angDiff } from './core.js';
+import { G, EDGE, emit, clamp, damp, angDiff } from './core.js';
 import { model, MAT, skinned, shirtMap, hairMap } from './assets.js';
 import { RAPIER, world, onStep } from './physics.js';
 import { input } from './input.js';
@@ -101,7 +101,7 @@ export function warp(x, z, fy) { const y = (fy ?? height(x, z)) + .9; player.bod
 /* preso dentro de uma parede (uma obra que subiu em cima, por exemplo): empurra para o chão livre mais perto */
 let jam = 0; const wallHit = (x, y, z, h, r) => !!world.intersectionWithShape({ x, y, z }, { x: 0, y: 0, z: 0, w: 1 }, new RAPIER.Capsule(h, r), undefined, undefined, undefined, player.body, c => c !== G.ground && !c.isSensor() && c.parent()?.handle !== player.body.handle);
 export function unstick() {
-  const t = player.body.translation(); for (let r = .4; r < 16; r += .35) for (let i = 0; i < 20; i++) { const a = i / 20 * 6.283, x = t.x + Math.sin(a) * r, z = t.z + Math.cos(a) * r, y = height(x, z) + .95; if (Math.abs(x) > 112 || Math.abs(z) > 112 || y < 0 || G.blockedAt(x, z) || wallHit(x, y + .1, z, .4, .42)) continue; warp(x, z); vel.x = vel.z = 0; return true; } return false;
+  const t = player.body.translation(); for (let r = .4; r < 16; r += .35) for (let i = 0; i < 20; i++) { const a = i / 20 * 6.283, x = t.x + Math.sin(a) * r, z = t.z + Math.cos(a) * r, y = height(x, z) + .95; if (Math.abs(x) > EDGE - 1 || Math.abs(z) > EDGE - 1 || y < 0 || G.blockedAt(x, z) || wallHit(x, y + .1, z, .4, .42)) continue; warp(x, z); vel.x = vel.z = 0; return true; } return false;
 }
 G.unstick = unstick; G.wallHit = wallHit;
 function checkJam(p, dt) { if (G.mode !== 'play' || G.mount || G.load?.cart) { jam = 0; return; } if (!wallHit(p.x, p.y + .12, p.z, .3, .2)) { jam = 0; return; } if ((jam += dt) > .3) { jam = 0; if (unstick()) { sfx('place'); emit('toast', { t: 'Você estava preso na parede e foi para o lado de fora' }); } } }

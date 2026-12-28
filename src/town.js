@@ -1,6 +1,6 @@
 // TownSystem: o bairro da cidade (avenida, praça, igreja, comércio, escola, prefeitura), gente passeando e o que dá para fazer em cada porta.
 import * as THREE from 'three';
-import { G, emit, on, clamp, angDiff, money } from './core.js';
+import { G, CITY, emit, on, clamp, angDiff, money } from './core.js';
 import { model } from './assets.js';
 import { fixedBox, drop } from './physics.js';
 import { SOLID } from './route.js';
@@ -10,7 +10,7 @@ import { vit } from './survival.js';
 import { addRep } from './reputation.js';
 import { chatWith } from './visitors.js';
 import { sfx } from './audio.js';
-let nodes = {}, sites = {}; export const O = { x: 100, z: -16 }; const Y = .2, at = (x, z) => [O.x + x, O.z + z];
+let nodes = {}, sites = {}; export const O = { x: CITY.x - 1, z: -16 }; const Y = .2, at = (x, z) => [O.x + x, O.z + z];
 /* porta de cada prédio, em coordenadas do mundo */
 export const DOORS = { padaria: at(-10.3, -5.6), prefeitura: at(13.4, -4.6), escola: at(-8, -24.3), igreja: at(1, -18.2), farmacia: at(-11, 5.4), banco: at(-.9, 5.4), sorveteria: at(4.9, 5.4), posto: at(12.2, 5.4) };
 export const NAMES = { padaria: 'Padaria', prefeitura: 'Prefeitura', escola: 'Escola', igreja: 'Igreja e praça', farmacia: 'Farmácia', sorveteria: 'Sorveteria', posto: 'Posto de saúde' };

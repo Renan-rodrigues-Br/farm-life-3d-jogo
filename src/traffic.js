@@ -2,7 +2,7 @@
 // e clientes que param na frente do sítio com o pedido em cima da cabeça.
 import * as THREE from 'three';
 import { chatWith } from './visitors.js';
-import { G, emit, on, LOTS, MARKET, clamp, damp, angDiff, cell, money } from './core.js';
+import { G, HALF, emit, on, LOTS, MARKET, clamp, damp, angDiff, cell, money } from './core.js';
 import { model, thumb } from './assets.js';
 import { height } from './terrain.js';
 import { inv, take, ITEMS, qtd } from './inventory.js';
@@ -19,7 +19,7 @@ const roadZ = x => 36.5 + Math.sin(x * .05) * .4, pick = a => a[Math.random() * 
 export const initTraffic = s => { scene = s; };
 function car(kind, dir, x) {
   const [k, v, len] = KINDS.find(q => q[0] === kind), o = new THREE.Group(), w = []; if (k === 'carroca') { const c = model('carroca'); c.rotation.y = Math.PI / 2; c.position.z = -1.6; const h = model('bicho_burro'); h.traverse(n => { if (n.name.startsWith('sela')) n.visible = false; }); h.position.z = 1.9; o.add(c, h); const legs = []; h.traverse(n => { if (/^pata/.test(n.name)) legs.push(n); }); o.userData.legs = legs; } else { const c = model(k); o.add(c); c.traverse(n => { if (/^roda/.test(n.name)) w.push(n); }); }
-  scene.add(o); const c = { k, o, w, dir, x: x ?? -dir * 111, z: 0, v, len, sp: v, ry: dir > 0 ? Math.PI / 2 : -Math.PI / 2, a: 0 }; c.z = roadZ(c.x) + dir * 1.25; cars.push(c); return c;
+  scene.add(o); const c = { k, o, w, dir, x: x ?? -dir * (HALF - 9), z: 0, v, len, sp: v, ry: dir > 0 ? Math.PI / 2 : -Math.PI / 2, a: 0 }; c.z = roadZ(c.x) + dir * 1.25; cars.push(c); return c;
 }
 const drop = c => { scene.remove(c.o); cars.splice(cars.indexOf(c), 1); };
 function ahead(c) { let m = 99; const chk = (x, z, r) => { const d = (x - c.x) * c.dir; if (d > 0 && d < 16 && Math.abs(z - c.z) < r) m = Math.min(m, d); }; const V = G.vehicle.pos(); chk(G.px, G.pz, 1.5); if (G.vehicle.owned) chk(V.x, V.z, 2.1); for (const t of G.trucks) if (Math.abs(t.z - 36.5) < 6) for (const o of [t.T.back, 0, t.T.front]) chk(t.x + Math.sin(t.ry) * o, t.z + Math.cos(t.ry) * o, 2.1); for (const o of cars) if (o !== c && !o.park) chk(o.x - o.dir * o.len * .5, o.z, 1.2); for (const p of clients) if (p.p.obj.visible) chk(p.x, p.z, 1.2); return m - c.len; }
@@ -70,7 +70,7 @@ export function clientAction(x, z) {
 export function townAction(x, z) { let r = null; walkers.forEach((w, i) => { if (!w.p.obj.visible) return; const d = Math.hypot(w.x - x, w.z - z); if (d < 2.4 && (!r || d < r.q)) r = { q: d, d: d - 1.6, label: `Falar com ${['Bento', 'Rosana', 'Dona Filó'][i]}`, act: () => { w.g = null; w.w = 8; chatWith(['Bento', 'Rosana', 'Dona Filó'][i]); } }; }); return r; }
 function walk(o, tx, tz, v, dt) { const dx = tx - o.x, dz = tz - o.z, l = Math.hypot(dx, dz); if (l < .25) return false; const a = Math.atan2(dx, dz); let go = a; if (o.z < 26) for (const q of [0, .6, -.6, 1.2, -1.2, 1.9, -1.9]) { const c = cell(o.x + Math.sin(a + q) * .9, o.z + Math.cos(a + q) * .9); if (c < 0 || !blocked[c]) { go = a + q; break; } } const s = Math.min(l, v * dt); o.x += Math.sin(go) * s; o.z += Math.cos(go) * s; o.ry += angDiff(o.ry, go) * Math.min(1, dt * 8); return true; }
 export function updateTraffic(dt) {
-  const day = G.hour > 6 && G.hour < 19.5, L = LOTS[0]; if ((next -= dt) < 0) { next = (day ? 7 : 22) + Math.random() * 14; if (cars.length < (G.low ? 4 : 7)) car(pick(KINDS)[0], Math.random() < .5 ? 1 : -1); } for (const c of [...cars]) { drive(c, dt); if (Math.abs(c.x) > 112) drop(c); }
+  const day = G.hour > 6 && G.hour < 19.5, L = LOTS[0]; if ((next -= dt) < 0) { next = (day ? 7 : 22) + Math.random() * 14; if (cars.length < (G.low ? 5 : 9)) car(pick(KINDS)[0], Math.random() < .5 ? 1 : -1); } for (const c of [...cars]) { drive(c, dt); if (Math.abs(c.x) > HALF - 8) drop(c); }
   if (day && G.hour > 7 && G.hour < 18 && G.prog.mission > 1 && clients.length < (stand() ? 3 : 1) && (cWait -= dt) < 0) { cWait = ((stand() ? 28 : 75) + Math.random() * (stand() ? 35 : 70)) * (G.repFlow?.() ?? 1); spawnClient(); }
   { const S = stand(); if (S) showStall(S); }
   for (const c of [...clients]) {

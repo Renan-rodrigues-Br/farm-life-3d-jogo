@@ -43,13 +43,13 @@ export const inHand = t => crew.reduce((a, w) => a + (w.t === t ? kg(w.load) : 0
 let scene, crew = []; const SLOT8 = []; for (let y = 0; y < 2; y++) for (let r = 0; r < 3; r++) for (const x of [-.25, .25]) SLOT8.push([x, .39 + y * .28, .09 + r * .45]);
 export function initCity(s) {
   scene = s; const put = (k, x, z, ry = 0) => { const o = model(k); o.position.set(x, .2, z); o.rotation.y = ry; scene.add(o); }; put('mercado_cidade', CITY.x, CITY.z); fixedBox(CITY.x, 2.5, CITY.z + .7, 12.3, 3.5, 4.7); SOLID.push([CITY.x - 12.3, CITY.z - 4, CITY.x + 12.3, CITY.z + 5.6]);
-  put('bomba', pumpXZ[0], pumpXZ[1], Math.PI / 2); fixedBox(pumpXZ[0], 1, pumpXZ[1], .5, 1.2, .7); put('barris', 114.5, 16.5, .4); put('fardo', 114, 30, .3); initTown(s);
+  put('bomba', pumpXZ[0], pumpXZ[1], Math.PI / 2); fixedBox(pumpXZ[0], 1, pumpXZ[1], .5, 1.2, .7); put('barris', 174.5, 16.5, .4); put('fardo', 174, 30, .3); initTown(s);
   const b = document.createElement('canvas'); b.width = 1024; b.height = 140; const x = b.getContext('2d'); x.fillStyle = '#17392c'; x.fillRect(0, 0, 1024, 140); x.fillStyle = '#fff6dc'; x.font = '800 92px "Baloo 2", sans-serif'; x.textAlign = 'center'; x.fillText('MERCADO DA CIDADE', 512, 102); const t = new THREE.CanvasTexture(b); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; const m = new THREE.Mesh(new THREE.BoxGeometry(9.4, 1.28, .14), new THREE.MeshStandardMaterial({ map: t })); m.position.set(CITY.x, 6.7, CITY.z + 4.15); scene.add(m);
   // vagas pintadas no pátio
   const ln = new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: .85, depthWrite: false }), bar = (cx, cz, w, d) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), ln); o.position.set(cx, .245, cz); o.renderOrder = 1; scene.add(o); }; for (const [cx, cz] of CITY.dock) { bar(cx - 1.95, cz, .14, 9.4); bar(cx + 1.95, cz, .14, 9.4); bar(cx, cz - 4.7, 4, .14); bar(cx, cz + 4.7, 4, .14); }
   const L = [{ man: 1, hue: 205 }, { hair: 'cabelo_rabo', tint: '#3a2016', hue: 205 }, { man: 1, hue: 205, pants: 1 }]; L.forEach((k, i) => { const p = G.makePerson(k), c = model('plataforma'); c.visible = false; scene.add(p.obj, c); crew.push({ i, p, c, v: cargoView(c, SLOT8, .86), load: {}, x: 92 + i * 9, z: 16.2, hx: 92 + i * 9, hz: 16.2, _ry: 0, st: 'casa' }); });
 }
-const pumpXZ = [88.2, 31.5];
+const pumpXZ = [148.2, 31.5];
 const busy = () => trucks.find(t => t.un?.on && atDock(t) && !t.driving && kg(t.load) > 0);
 function work(w, dt) {
   w._sp = 0; w.act = false; const t = w.t;

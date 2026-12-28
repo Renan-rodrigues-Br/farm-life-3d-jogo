@@ -22,7 +22,7 @@ export const CARTS = {
   mao: { name: 'Carrinho de mão', model: 'carrinho', price: 140, level: 1, v: .84, off: 1.24, sc: .84, slots: [[0, .66, .14], [0, .66, .55], [0, .93, .34]], desc: 'Você ou um funcionário empurra. Na venda direta, Dona Neusa paga 10% a mais' },
   plat: { name: 'Carrinho de transporte', model: 'plataforma', price: 780, level: 3, v: .7, off: .76, sc: .9, slots: P2, desc: 'Plataforma de quatro rodas. Mais pesada de empurrar' } };
 for (const k in CARTS) CARTS[k].cap = CARTS[k].slots.length * VOL;
-export const carts = []; let scene; G.load = null; export const DEP = ['deposito', 'celeiro', 'silo_milho', 'silo_trigo', 'paiol'];
+export const carts = []; let scene; G.load = null; export const DEP = ['deposito', 'celeiro', 'silo_milho', 'silo_trigo', 'paiol', 'galpao', 'camara'];
 /* ---- pontos de carga: porta do celeiro, depósito, silos; sem nenhum, a porta de casa ---- */
 export const depots = () => { const L = list.filter(b => b.done && DEP.includes(b.type)).map(b => { const d = def(b).d / 2 + 1.3; return { b, name: def(b).name.toLowerCase(), x: b.x + Math.sin(b.ry) * d, z: b.z + Math.cos(b.ry) * d }; }); if (!L.length) { const [x, z] = home(); L.push({ b: null, name: 'casa', x, z }); } return L; };
 export const depotOf = (x, z) => depots().sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];

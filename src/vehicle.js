@@ -1,6 +1,6 @@
 // VehicleSystem: trator de direção leve (acompanha o relevo e desliza nos obstáculos em vez de prender), combustível, implementos acopláveis e marcas de pneu.
 import * as THREE from 'three';
-import { G, emit, on, clamp, damp, angDiff, HALF, money } from './core.js';
+import { G, EDGE, emit, on, clamp, damp, angDiff, HALF, money } from './core.js';
 import { model, implModel, tintTractor } from './assets.js';
 import { RAPIER, world, onStep } from './physics.js';
 import { drivePhysics, PROFILE, D as DR } from './drive.js';
@@ -25,7 +25,7 @@ function put(x, y, z) { rot.setFromEuler(e.set(-pit, V.ry, rol, 'YXZ')); V.body.
 function floorAt(x, z, top) { const g = height(x, z), h = world.castRay(new RAPIER.Ray({ x, y: top, z }, { x: 0, y: -1, z: 0 }), 4, true, undefined, undefined, undefined, undefined, c => NOT_ME(c) && c.shapeType() === RAPIER.ShapeType.Cuboid); return h ? Math.max(g, top - (h.timeOfImpact ?? h.toi)) : g; }
 /** há algo no caminho? A caixa testada é um pouco menor que o trator, para passar raspando sem travar */
 function hits(x, y, z, ry) { box ||= new RAPIER.Cuboid(.5, .32, 1.12); return !!world.intersectionWithShape({ x, y: y + 1.05, z }, { x: 0, y: Math.sin(ry / 2), z: 0, w: Math.cos(ry / 2) }, box, undefined, undefined, undefined, V.body, NOT_ME); }
-const wet = (x, z) => Math.abs(x) > 113 || Math.abs(z) > 113 || height(x, z) < -1;
+const wet = (x, z) => Math.abs(x) > EDGE || Math.abs(z) > EDGE || height(x, z) < -1;
 function step(dt) {
   if (V.lent) return; const p = V.body.translation(); let thr = 0, turn = 0;
   if (V.driving) { const work = V.down && V.attached ? IMPLEMENTS[V.attached].drag * (V.mk2 ? 7 : 5) : V.mk2 ? 13 : 9.5, dead = V.fuel <= 0 || G.wear?.trator >= 1; ({ yaw: turn, thr } = drivePhysics(V, PROFILE.trator, dt, { top: dead ? 1.8 : work, tow: !!V.attached && V.attached !== 'carregadeira', load: 0, pit, x: p.x, z: p.z, floor: py - height(p.x, p.z) > .2, work: V.down && V.attached && V.pto !== false })); }

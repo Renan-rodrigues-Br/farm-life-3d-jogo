@@ -1,6 +1,6 @@
 // TruckCargoSystem: caminhões dirigíveis com carroceria, combustível, desgaste e carga visível.
 import * as THREE from 'three';
-import { G, emit, on, clamp, damp, angDiff, LOTS, CITY, ownedAt, money } from './core.js';
+import { G, EDGE, emit, on, clamp, damp, angDiff, LOTS, CITY, ownedAt, money } from './core.js';
 import { model } from './assets.js';
 import { RAPIER, world, onStep } from './physics.js';
 import { drivePhysics, PROFILE, D as DR } from './drive.js';
@@ -39,7 +39,7 @@ function ground(t, k) { const [a, b] = spot(t, 0, t.T.front - .7), [c, d] = spot
 const v0 = new THREE.Vector3(); function pose(t) { t.o.position.set(t.x, t.y, t.z); t.o.rotation.set(-t.pit, t.ry, t.rol); const U = t.driving && t.sus; if (t.b !== t.o) { t.b.position.y = U ? U.h : t.low || 0; t.b.rotation.set(U ? U.p : 0, 0, U ? U.r : 0); } t.o.updateMatrixWorld(); for (const n of t.w) { n.y0 ??= n.position.y; if (U) { v0.set(n.position.x, 0, n.position.z).applyMatrix4(t.o.matrixWorld); n.position.y = n.y0 + (n.lift = (n.lift || 0) * .7 + clamp(height(v0.x, v0.z) - v0.y, -.08, .12) * .3); } else n.position.y = n.y0; n.rotation.x = t.spin; n.rotation.y = /^roda[01]$/.test(n.name) ? t.steer : 0; } }
 const other = t => c => c.parent()?.handle !== t.body.handle && c !== G.ground;
 const hits = (t, x, z, ry) => { const m = (t.T.front + t.T.back) / 2, s = Math.sin(ry), c = Math.cos(ry); return !!world.intersectionWithShape({ x: x + m * s, y: t.y + 1.25, z: z + m * c }, { x: 0, y: Math.sin(ry / 2), z: 0, w: Math.cos(ry / 2) }, t.box, undefined, undefined, undefined, t.body, other(t)); };
-const wet = (x, z) => Math.abs(x) > 113 || Math.abs(z) > 113 || height(x, z) < -1;
+const wet = (x, z) => Math.abs(x) > EDGE || Math.abs(z) > EDGE || height(x, z) < -1;
 export const dead = t => t.fuel <= 0 || t.wear >= 1;
 /** direção do jogador: a mesma ideia do trator, mais pesada */
 function step(dt) {
@@ -58,7 +58,7 @@ export function leave() {
 /** estacionado dentro de um terreno seu */
 export const atFarm = t => { const l = ownedAt(t.x, t.z, .5); return !!l && !l.far; };
 export const atDock = t => t.x > CITY.x0 + 2 && t.x < CITY.x1 && t.z > 13 && t.z < 31;
-export const FUEL = 3; export const pumps = [[6, 46.5], [89.5, 31.5]];
+export const FUEL = 3; export const pumps = [[6, 46.5], [149.5, 31.5]];
 export function refuelTruck(t) { const n = Math.ceil(t.T.tank - t.fuel), c = Math.min(n * FUEL, Math.floor(G.eco.money / FUEL) * FUEL); if (n < 1) return; if (c < FUEL) return G.eco.spend(FUEL); G.eco.spend(c); t.fuel = Math.min(t.T.tank, t.fuel + c / FUEL); sfx('water'); emit('toast', { t: `Abastecido: ${Math.round(c / FUEL)} L por ${money(c)}` }); emit('save'); }
 /** lugar livre perto da porteira para entregar ou rebocar um caminhão */
 export function bay(t) { const L = LOTS.filter(l => l.owned && !l.far), T = TRUCKS[t]; for (const l of L) for (let i = 0; i < 24; i++) { const x = l.gateX + [6.5, -6.5, 10.5, -10.5, 14.5, -14.5][i % 6], z = l.south ? l.z0 + 7 + (i / 6 | 0) * 6 : l.z1 - 7 - (i / 6 | 0) * 6, ry = l.south ? Math.PI : 0; if (trucks.some(o => Math.hypot(o.x - x, o.z - z) < 7)) continue; const h = world.intersectionWithShape({ x, y: height(x, z) + 1.2, z }, { x: 0, y: Math.sin(ry / 2), z: 0, w: Math.cos(ry / 2) }, new RAPIER.Cuboid(T.W / 2 + .3, .5, (T.front - T.back) / 2 + .3), undefined, undefined, undefined, undefined, c => c !== G.ground); if (!h) return [x, z, ry]; } const l = L[0]; return [l.gateX, l.south ? l.z0 + 6 : l.z1 - 6, l.south ? Math.PI : 0]; }

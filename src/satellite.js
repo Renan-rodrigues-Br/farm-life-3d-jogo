@@ -6,8 +6,8 @@ export const S = { lot: null, grid: false, back: null }; const $ = s => document
 export const isSat = () => G.mode === 'build' && focus.sat;
 /** enquadra um pedaço do mapa na tela, deixando livre a barra de baixo */
 export function fit(x0, x1, z0, z1) { const port = innerWidth < innerHeight; focus.x = (x0 + x1) / 2; focus.h = clamp(Math.max((x1 - x0) * 1.05 / (2 * TN * cam.aspect), (z1 - z0) * (port ? 1.5 : 1.75) / (2 * TN)), 18, focus.max()); focus.z = (z0 + z1) / 2 + focus.h * TN * (port ? .12 : .36); }
-focus.max = () => Math.min(560, Math.max(250 / (2 * TN * cam.aspect), (innerWidth < innerHeight ? 250 : 390) / (2 * TN)));
-export const fitAll = () => fit(-118, 118, -118, 118); export const fitMine = () => { const L = LOTS.filter(l => l.owned); if (!L.length) return fitAll(); fit(Math.min(...L.map(l => l.x0)), Math.max(...L.map(l => l.x1)), Math.min(...L.map(l => l.z0)), Math.max(...L.map(l => l.z1))); }; export const fitLot = l => fit(l.x0, l.x1, l.z0, l.z1);
+focus.max = () => Math.min(840, Math.max(375 / (2 * TN * cam.aspect), (innerWidth < innerHeight ? 375 : 585) / (2 * TN)));
+export const fitAll = () => fit(-HALF + 2, HALF - 2, -HALF + 2, HALF - 2); export const fitMine = () => { const L = LOTS.filter(l => l.owned); if (!L.length) return fitAll(); fit(Math.min(...L.map(l => l.x0)), Math.max(...L.map(l => l.x1)), Math.min(...L.map(l => l.z0)), Math.max(...L.map(l => l.z1))); }; export const fitLot = l => fit(l.x0, l.x1, l.z0, l.z1);
 export function startSat() { focus.sat = true; focus.yaw = focus.ty = 0; focus.low = false; focus.snap = true; if (S.back) { Object.assign(focus, S.back); S.back = null; } else { S.lot = null; fitMine(); } document.body.classList.add('sat'); emit('buildui'); }
 export function stopSat() { if (!focus.sat) return; focus.sat = false; S.lot = null; focus.h = clamp(focus.h, 9, 60); document.body.classList.remove('sat'); if (box) box.hidden = true; }
 on('mode', () => { if (G.mode !== 'build') stopSat(); });
