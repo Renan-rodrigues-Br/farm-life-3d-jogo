@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import * as H from './horse.js';
 import { G, EDGE, emit, clamp, damp, angDiff } from './core.js';
-import { model, MAT, skinned, shirtMap, hairMap } from './assets.js';
+import { model, MAT, skinned, shirtMap, hairMap, trimHead } from './assets.js';
 import { RAPIER, world, onStep } from './physics.js';
 import { input } from './input.js';
 import { camYaw } from './camera.js';
@@ -70,15 +70,16 @@ export function makePerson(shirt) {
     }
     if (kind === 'ride' && RL) { const A = RL.post, nod = A ? Math.sin(A.ph * 6.283 * (A.g ? 1 : 2) + .4) * .03 * A.m : 0, z = .25 + RL.lean * .16 + nod, y = 1.0 + RL.lean * .04; player.hands ||= [new THREE.Vector3(), new THREE.Vector3()]; [['Left', 1], ['Right', -1]].forEach(([n, k], i) => { sk.solve(n, tv.set(k * .085, y, z + (RL.turn || 0) * k * -.03).clone(), hv.set(-k * .25, .1, 1).normalize().clone(), 1); player.hands[i].copy(sk.gripOf(n)); }); return; }
     if (!st.tool) return;
+    if (st.spin) { const run = kind === 'hold' || kind === 'swing'; st.sv = damp(st.sv || 0, run ? 1 : 0, run ? 6 : 2.2, dt); st.spin.rotation.y += st.sv * dt * 47; st.blur.material.opacity = st.sv * .34; st.blur.visible = st.sv > .05; }
     // duas mãos: posição do cabo em relação ao peito (x: direita é negativo), inclinação, giro e onde a outra mão segura
     let two = null; const long = tool === 'vara' || tool === 'foice' || tool === 'rocadeira' || tool === 'motosserra';
-    if (long && kind !== 'pour' && kind !== 'sow') { const sw = kind === 'walk' ? s * am * .05 : 0; two = tool === 'motosserra' ? { p: [-.15, .98 + sw, .13], x: kind === 'hold' ? .02 : .35, y: .3, g: .2, u: .1 } : { p: [-.15, .99 + sw, .1], x: tool === 'rocadeira' ? .44 : .5, y: .38, g: .2, u: 0 }; }
+    if (long && kind !== 'pour' && kind !== 'sow') { const sw = kind === 'walk' ? s * am * .05 : 0; two = tool === 'motosserra' ? { p: [-.15, .98 + sw, .13], x: kind === 'hold' ? .02 : .35, y: .3, g: .2, u: .1 } : { p: [-.15, .99 + sw, .1], x: .5, y: .38, g: .2, u: 0 }; if (tool === 'rocadeira') { const run = kind === 'hold' || kind === 'swing'; st.sw = damp(st.sw || 0, run ? Math.sin(st.t * 3.1) * .42 : 0, 9, dt); two = { p: [-.19, 1.0 + sw, .12], x: .576, y: .2 + st.sw, g: .34, u: .13 }; } }
     if (kind === 'chop') { const up = ph < .4 ? ph / .4 : ph < .55 ? 1 - (ph - .4) / .15 * 1.25 : -.25 + (ph - .55) * .55, u = clamp(up, 0, 1); two = { p: [-.1, .98 + .36 * u, .34 - .1 * u], x: .55 - 1.75 * up, y: .1, g: -.17, u: 0 }; }
     if (two) st.two = two; st.ik = damp(st.ik ?? 0, two ? 1 : 0, 18, dt); const ik = st.ik, tq = st.tool.quaternion; tq.copy(sk.arm).multiply(te.setFromEuler(eu.set(st.tool.rx, 0, 0)));
     if (ik > .01) { const T = st.two; st.sx = damp(st.sx ?? T.x, T.x, 34, dt); tq.slerp(q2.copy(sk.chest).multiply(te.setFromEuler(eu.set(st.sx, T.y, 0, "YXZ"))), ik); eu.order = 'XYZ'; hv.set(0, 0, 1).applyQuaternion(tq); tv.set(...T.p); tv.y -= 1; tv.applyQuaternion(sk.chest); tv.y += 1 + j.quadril.position.y - .92; sk.solve("Right", tv, hv, ik); } else sk.wrist('Right', hv.set(0, 0, 1).applyQuaternion(tq));
     st.tool.position.copy(sk.gripOf('Right')); if (ik > .01) { tv.set(0, st.two.u, st.two.g).applyQuaternion(tq).add(st.tool.position); if (st.two.u) hv.set(1, 0, .2).normalize().applyQuaternion(tq); sk.solve("Left", tv, hv, ik); }
   };
-  return { obj, j, pose, get held() { return st.held; }, hold(o) { if (st.held) obj.remove(st.held); st.held = o; if (o) obj.add(o); }, setTool(n) { if (st.tool) obj.remove(st.tool); st.tool = null; st.sx = undefined; if (n) { st.tool = n === 'vara' ? model('pesca', 'vara') : model('ferramentas', n); st.tool.userData.isTool = 1; st.tool.position.set(0, 0, 0); st.tool.traverse(o => { o.castShadow = true; }); obj.add(st.tool); } }, get step() { return Math.sin(st.t * 1.35); } };
+  return { obj, j, pose, get held() { return st.held; }, hold(o) { if (st.held) obj.remove(st.held); st.held = o; if (o) obj.add(o); }, setTool(n) { if (st.tool) obj.remove(st.tool); st.tool = null; st.sx = undefined; if (n) { st.tool = n === 'vara' ? model('pesca', 'vara') : model('ferramentas', n); st.spin = null; if (n === 'rocadeira') { const [o, a, b] = trimHead(); st.tool.add(o); st.spin = a; st.blur = b; } st.tool.userData.isTool = 1; st.tool.position.set(0, 0, 0); st.tool.traverse(o => { o.castShadow = true; }); obj.add(st.tool); } }, get step() { return Math.sin(st.t * 1.35); } };
 }
 G.makePerson = makePerson;
 export const player = { owned: { foice: 1, machado: 1, picareta: 1, enxada: 1, sementes: 1, regador: 1, rastelo: 1 }, slot: 0, ry: Math.PI, swing: 0, person: null, body: null, vy: 0, speed: 0 };
@@ -109,7 +110,7 @@ export const setSolid = on => col.setEnabled(on);
 function step(dt) {
   if (G.vehicle?.driving || G.eating?.b || G.fishing) return; const play = G.mode === 'play'; let mx = 0, mz = 0; if (play) { const y = camYaw(), s = Math.sin(y), c = Math.cos(y); mx = input.x * c + input.z * s; mz = -input.x * s + input.z * c; }
   const busy = player.swing > 0 && !TOOLS[curTool()]?.motor; const M = G.mount && G.ride, HS = M ? H.step(dt, ground) : null; const sp = (input.run ? 7.2 : 4.3) * (busy ? .35 : 1) * (G.slow || 1) * (G.load?.cart ? G.load.cart.T.v * (input.run ? .75 : 1) : G.load ? .9 : 1); if (HS) { vel.x = HS.x; vel.z = HS.z; } else { vel.x = damp(vel.x, mx * sp, 12, dt); vel.z = damp(vel.z, mz * sp, 12, dt); } player.vy -= 18 * dt; if (ground && player.vy < 0) player.vy = -2; if (HS) { if (HS.jump) { player.vy = HS.jump; ground = false; } H.ride.vy = player.vy; } else if (play && input.jump && ground) { player.vy = 6.2; ground = false; }
-  checkJam(player.body.translation(), dt); const p = player.body.translation(), lim = 113; let dx = vel.x * dt, dz = vel.z * dt; if (Math.abs(p.x + dx) > lim) dx = 0; if (Math.abs(p.z + dz) > lim) dz = 0; if (height(p.x + dx * 6, p.z + dz * 6) < -1.15 && height(p.x + dx * 6, p.z + dz * 6) < height(p.x, p.z)) { dx = dz = 0; }
+  checkJam(player.body.translation(), dt); const p = player.body.translation(), lim = EDGE; let dx = vel.x * dt, dz = vel.z * dt; if (Math.abs(p.x + dx) > lim) dx = 0; if (Math.abs(p.z + dz) > lim) dz = 0; if (height(p.x + dx * 6, p.z + dz * 6) < -1.15 && height(p.x + dx * 6, p.z + dz * 6) < height(p.x, p.z)) { dx = dz = 0; }
   if (G.load?.cart && (dx || dz)) { const s = Math.sin(player.ry), c = Math.cos(player.ry), f = dx * s + dz * c; if (f > 0 && G.pushTest(p.x + s * f * 2, p.z + c * f * 2, player.ry) && !G.pushTest(p.x - s * .3, p.z - c * .3, player.ry)) { dx -= s * f; dz -= c * f; } }
   cc.computeColliderMovement(col, { x: dx, y: player.vy * dt, z: dz }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS); const m = cc.computedMovement(); ground = cc.computedGrounded(); let ny = p.y + m.y; const g = height(p.x, p.z) + .84; if (ny < g - .6) ny = g + .1;
   player.body.setNextKinematicTranslation({ x: p.x + m.x, y: ny, z: p.z + m.z }); player.speed = damp(player.speed, Math.hypot(m.x, m.z) / dt, 14, dt); if (HS && ground) H.bumped(Math.hypot(m.x, m.z) / dt); G.groundUp = ground ? p.y - .86 - height(p.x, p.z) : 0;
