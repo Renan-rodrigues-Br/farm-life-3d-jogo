@@ -1,6 +1,7 @@
 // VisitorSystem: de vez em quando alguém aparece no sítio para comprar, vender barato, pedir um favor ou só prosear.
 import * as THREE from 'three';
 import { stepTo } from './route.js';
+import { gente } from './povo.js';
 import { G, emit, LOTS, clamp, angDiff, cell, money } from './core.js';
 import { height } from './terrain.js';
 import { inv, take, give, ITEMS, qtd } from './inventory.js';
@@ -10,7 +11,7 @@ import { addRep } from './reputation.js';
 import { sfx } from './audio.js';
 import * as FX from './effects.js';
 
-const FOLK = [['Seu Antenor', { man: 1, hue: 210 }], ['Mestre Lima', { man: 1, hue: 28 }], ['Zé da Padaria', { man: 1, hue: 120 }], ['Compadre Tonho', { man: 1, hue: 300 }], ['Dona Lurdes', { hair: 'cabelo_rabo', tint: '#8d8580', hue: 210 }], ['Cida', { hair: 'cabelo_cachos', tint: '#3a2016', hue: 20, skin: '#c98f6a' }], ['Jurema', { hair: 'cabelo_longo', tint: '#4a2a18', hue: 120 }], ['Professora Inês', { hair: 'cabelo_rabo', tint: '#1d1512', hue: 330 }]];
+const FOLK = [['Seu Antenor', gente(41, { povo: 'h', velho: 1, cab: 'farmer', corpo: 'farmer', pernas: 'farmer', pes: 'farmer', cor: { cabelo: '#bdb7b0', c1: '#4a5a70', p1: '#4a5a70' }, extra: ['bigode'] })], ['Mestre Lima', gente(42, { povo: 'h', cab: 'worker', corpo: 'worker', pernas: 'worker', pes: 'worker', cor: { pele: '#8f5b3a', c1: '#d9672e', c2: '#f2efe6' }, extra: [] })], ['Zé da Padaria', gente(11, { povo: 'h', cab: 'suit', corpo: 'casual2', pernas: 'casual2', avental: '#ffffff', cor: { pele: '#d49a6a', c1: '#f2efe6', p1: '#4a5a70', cabelo: '#2b1a12' }, extra: ['chef', 'bigode'] })], ['Compadre Tonho', gente(43, { povo: 'h', cab: 'casual2', corpo: 'casual2', pernas: 'worker', cor: { pele: '#b87c50', c1: '#d9672e', p1: '#6b4a32', cabelo: '#3a2016' }, extra: ['palha', 'barba'] })], ['Dona Lurdes', gente(44, { povo: 'm', velho: 1, cab: 'adventurer', corpo: 'formal', pernas: 'formal', cor: { pele: '#e6b088', c1: '#2f77b5', p1: '#2f77b5', cabelo: '#d5d0c8' }, extra: ['coque', 'oculos'] })], ['Cida', gente(45, { povo: 'm', cab: 'casual', corpo: 'casual', pernas: 'casual', avental: '#c8372d', cor: { pele: '#8f5b3a', c1: '#f2efe6', p1: '#33475c', cabelo: '#1d1512' }, extra: [] })], ['Jurema', gente(46, { povo: 'm', cab: 'formal', corpo: 'casual', pernas: 'worker', cor: { pele: '#d49a6a', c1: '#2f9e6a', p1: '#8a7a5c', p2: '#6b5a40', cabelo: '#4a2a18' }, extra: ['laco'] })], ['Professora Inês', gente(47, { povo: 'm', cab: 'casual', corpo: 'suit', pernas: 'suit', cor: { pele: '#f3c9a4', c1: '#e07a9a', p1: '#33475c', cabelo: '#1d1512' }, extra: ['oculos'] })]];
 const CHATS = [
   ['Ô de casa! Passei só para dar um bom dia. Como anda a plantação?', [['Está crescendo bonita!', 'Dá gosto de ver. Continue regando que ela cresce mais rápido.'], ['Está dando trabalho.', 'No começo é assim. Um funcionário ajuda muito, viu?']]],
   ['Dizem que vai chover esta semana. Já guardou o trator no celeiro?', [['Já está guardado.', 'Capricho! É assim que a máquina dura.'], ['Ainda não...', 'Pare em frente ao celeiro que dá para guardar tudo de uma vez.']]],

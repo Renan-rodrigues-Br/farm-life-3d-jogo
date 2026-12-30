@@ -5,6 +5,7 @@ import { chatWith } from './visitors.js';
 import { G, HALF, emit, on, LOTS, MARKET, clamp, damp, angDiff, cell, money } from './core.js';
 import { model, thumb } from './assets.js';
 import { height } from './terrain.js';
+import { gente } from './povo.js';
 import { inv, take, ITEMS, qtd } from './inventory.js';
 import { blocked } from './farming.js';
 import { list, BUILDINGS } from './construction.js';
@@ -14,7 +15,7 @@ import { sfx } from './audio.js';
 import * as FX from './effects.js';
 
 BUILDINGS.banca = { name: 'Vendinha', w: 3.8, d: 2.8, xp: 80, desc: 'Você põe os produtos e ela vende sozinha, por mais que no mercado', quick: true, stages: [{ name: 'Base', madeira: 8, pedra: 2, rs: 0 }, { name: 'Balcão', madeira: 8, pedra: 0, rs: 0 }, { name: 'Toldo', madeira: 4, pedra: 0, rs: 60 }], solid: [[0, .6, .7, 1.7, .6, .4]] };
-const KINDS = [['carro_a', 9.5, 2], ['carro_b', 10, 2], ['carro_c', 9, 2], ['carro_d', 10.5, 2], ['picape', 8.5, 2.5], ['caminhao', 7.5, 3.4], ['carroca', 2.7, 3.6]], LOOKS = [{ man: 1, hue: 210 }, { man: 1, hue: 28 }, { man: 1, hue: 120 }, { hair: 'cabelo_rabo', tint: '#3a2016', hue: 210 }, { hair: 'cabelo_cachos', tint: '#2b1a12', hue: 20, skin: '#c98f6a' }, { hair: 'cabelo_longo', tint: '#4a2a18', hue: 120 }, { hair: 'cabelo_rabo', tint: '#8d8580', hue: 330 }, { hair: 'chapeu', hue: 90, boy: 1 }];
+const KINDS = [['carro_a', 9.5, 2], ['carro_b', 10, 2], ['carro_c', 9, 2], ['carro_d', 10.5, 2], ['picape', 8.5, 2.5], ['caminhao', 7.5, 3.4], ['carroca', 2.7, 3.6]], LOOKS = [61, 62, 63, 64, 65, 66, 67, 68, 69, 70].map((s, i) => gente(s, { povo: i % 2 ? 'm' : 'h', velho: i === 4 || i === 7 }));
 const roadZ = x => 36.5 + Math.sin(x * .05) * .4, pick = a => a[Math.random() * a.length | 0]; let scene, cars = [], next = 3, clients = [], cWait = 45, walkers = [], seller = null, greet = 0;
 export const initTraffic = s => { scene = s; };
 function car(kind, dir, x) {
@@ -81,7 +82,7 @@ export function updateTraffic(dt) {
     o.visible = !far; o.position.set(c.x, height(c.x, c.z), c.z); o.rotation.y = c.ry; c.b.userData.paint(); { const q = G.near(o.position); c.b.scale.set(1.3 * q, .81 * q, 1); c.b.position.y = 2.05 + .4 * q; c.b.material.opacity = G.indoor ? 0 : 1; } c.p.pose(sp ? 'walk' : 'idle', dt, sp);
   }
   // atendente e gente na vila
-  if (!seller) { seller = { p: G.makePerson({ hair: 'cabelo_cachos', tint: '#5a3018', hue: 175 }), x: MARKET.x + 1.5, z: MARKET.z - 2.95, ry: Math.PI }; scene.add(seller.p.obj); for (let i = 0; i < (G.low ? 1 : 3); i++) { const w = { p: G.makePerson(LOOKS[i * 2 + 1]), x: MARKET.x - 8 + i * 9, z: 43 + i, ry: 0, g: null, w: i * 2 }; scene.add(w.p.obj); walkers.push(w); } }
+  if (!seller) { seller = { p: G.makePerson(gente(48, { povo: 'm', cab: 'casual', corpo: 'casual', pernas: 'casual', avental: '#2f9e6a', cor: { pele: '#b87c50', c1: '#f2efe6', p1: '#4a5a70', cabelo: '#2b1a12' }, extra: ['laco'] })), x: MARKET.x + 1.5, z: MARKET.z - 2.95, ry: Math.PI }; scene.add(seller.p.obj); for (let i = 0; i < (G.low ? 1 : 3); i++) { const w = { p: G.makePerson(LOOKS[i * 2 + 1]), x: MARKET.x - 8 + i * 9, z: 43 + i, ry: 0, g: null, w: i * 2 }; scene.add(w.p.obj); walkers.push(w); } }
   { const s = seller, d = Math.hypot(G.px - s.x, G.pz - s.z), o = s.p.obj; o.visible = d < 75; if (o.visible) { s.ry += angDiff(s.ry, d < 7 ? Math.atan2(G.px - s.x, G.pz - s.z) : Math.PI) * Math.min(1, dt * 4); o.position.set(s.x, height(MARKET.x, MARKET.z) + .3, s.z); o.rotation.y = s.ry; s.hi = Math.max(0, (s.hi || 0) - dt); s.p.pose(s.hi > 0 ? 'hold' : 'idle', dt, 0); if (d < 4.5 && greet <= 0) { greet = 60; s.hi = 1.2; emit('toast', { t: `Dona Neusa: "${pick(['Bem-vindo! O que vai levar hoje?', 'Chegou coisa fresquinha, pode olhar!', 'Bom te ver! Trouxe o que para vender?'])}"` }); } greet -= dt; } }
   for (const w of walkers) { const o = w.p.obj, d = Math.hypot(G.px - w.x, G.pz - w.z); o.visible = day && d < 75; if (!o.visible) continue; w.w -= dt; if (!w.g || w.w < 0) { w.w = 5 + Math.random() * 9; w.g = Math.random() < .35 ? null : [MARKET.x - 12 + Math.random() * 24, 42.6 + Math.random() * 3.2]; } const go = w.g && walk(w, w.g[0], w.g[1], 1.25, dt); o.position.set(w.x, height(w.x, w.z), w.z); o.rotation.y = w.ry; w.p.pose(go ? 'walk' : 'idle', dt, go ? 1.25 : 0); }
 }

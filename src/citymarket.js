@@ -1,5 +1,6 @@
 // DeliverySystem: mercado da cidade com demanda que muda por dia, contratos com prazo e descarga de caminhões.
 import * as THREE from 'three';
+import { gente } from './povo.js';
 import { G, emit, on, CITY, clamp, money, angDiff } from './core.js';
 import { model } from './assets.js';
 import { height } from './terrain.js';
@@ -47,7 +48,7 @@ export function initCity(s) {
   const b = document.createElement('canvas'); b.width = 1024; b.height = 140; const x = b.getContext('2d'); x.fillStyle = '#17392c'; x.fillRect(0, 0, 1024, 140); x.fillStyle = '#fff6dc'; x.font = '800 92px "Baloo 2", sans-serif'; x.textAlign = 'center'; x.fillText('MERCADO DA CIDADE', 512, 102); const t = new THREE.CanvasTexture(b); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; const m = new THREE.Mesh(new THREE.BoxGeometry(9.4, 1.28, .14), new THREE.MeshStandardMaterial({ map: t })); m.position.set(CITY.x, 6.7, CITY.z + 4.15); scene.add(m);
   // vagas pintadas no pátio
   const ln = new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: .85, depthWrite: false }), bar = (cx, cz, w, d) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), ln); o.position.set(cx, .245, cz); o.renderOrder = 1; scene.add(o); }; for (const [cx, cz] of CITY.dock) { bar(cx - 1.95, cz, .14, 9.4); bar(cx + 1.95, cz, .14, 9.4); bar(cx, cz - 4.7, 4, .14); bar(cx, cz + 4.7, 4, .14); }
-  const L = [{ man: 1, hue: 205 }, { hair: 'cabelo_rabo', tint: '#3a2016', hue: 205 }, { man: 1, hue: 205, pants: 1 }]; L.forEach((k, i) => { const p = G.makePerson(k), c = model('plataforma'); c.visible = false; scene.add(p.obj, c); crew.push({ i, p, c, v: cargoView(c, SLOT8, .86), load: {}, x: 92 + i * 9, z: 16.2, hx: 92 + i * 9, hz: 16.2, _ry: 0, st: 'casa' }); });
+  const L = [gente(51, { povo: 'h', cab: 'casual2', corpo: 'worker', pernas: 'worker', pes: 'worker', cor: { pele: '#8f5b3a', p1: '#33475c', c1: '#17704a', c2: '#f2efe6', bone: '#17392c' }, extra: ['bone'] }), gente(52, { povo: 'm', cab: 'adventurer', corpo: 'worker', pernas: 'worker', pes: 'worker', cor: { pele: '#d49a6a', p1: '#33475c', c1: '#17704a', c2: '#f2efe6' }, extra: ['rabo'] }), gente(53, { povo: 'h', cab: 'worker', corpo: 'worker', pernas: 'worker', pes: 'worker', cor: { pele: '#e6b088', p1: '#33475c', c1: '#17704a', c2: '#f2efe6' }, extra: [] })]; L.forEach((k, i) => { const p = G.makePerson(k), c = model('plataforma'); c.visible = false; scene.add(p.obj, c); crew.push({ i, p, c, v: cargoView(c, SLOT8, .86), load: {}, x: 152 + i * 9, z: 16.2, hx: 152 + i * 9, hz: 16.2, _ry: 0, st: 'casa' }); });
 }
 const pumpXZ = [148.2, 31.5];
 const busy = () => trucks.find(t => t.un?.on && atDock(t) && !t.driving && kg(t.load) > 0);

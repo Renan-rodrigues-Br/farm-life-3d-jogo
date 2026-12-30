@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { G, clamp, lerp, smooth, damp, emit } from './core.js';
 import { nextWeather, updateSeason } from './season.js';
-import { MAT, wind, windPower } from './assets.js';
+import { MAT, shopLight, wind, windPower } from './assets.js';
 const C = s => new THREE.Color(s).convertSRGBToLinear(); let sun, hemi, sky, U, scene, sw = 0; const dir = new THREE.Vector3(), a = new THREE.Color(), b = new THREE.Color();
 export const DAY = 1080; // base do relógio: uns 11 min de claro e 3 de noite (à noite corre em dobro)
 const KEY = [ // hora, topo, horizonte, luz, intensidade, ambiente
@@ -26,7 +26,7 @@ export function updateSky(dt, cam, adv = true) {
   for (const k of ['rain', 'cloud', 'fog']) W[k] = damp(W[k], W.t[k], .35, dt); G.wetness.value = damp(G.wetness.value, W.rain, W.rain > .5 ? .25 : .06, dt);
   const h = G.hour; let i = 0; while (KEY[i + 1][0] < h) i++; const A = KEY[i], B = KEY[i + 1], f = (h - A[0]) / (B[0] - A[0]); const dim = 1 - W.cloud * .45 - W.rain * .12; U.top.value.lerpColors(A[1], B[1], f); U.hor.value.lerpColors(A[2], B[2], f); const grey = (U.hor.value.r + U.hor.value.g + U.hor.value.b) / 3, gk = clamp(W.cloud * 1.3 - .55, 0, .85); a.setRGB(grey * .92, grey * .97, grey * 1.02); U.hor.value.lerp(a, gk); b.copy(a).multiplyScalar(.72); U.top.value.lerp(b, gk);
   const day = h > 5.2 && h < 19.1, an = day ? (h - 5.2) / 13.9 * Math.PI : (((h + 24 - 19.1) % 24) / 10.1) * Math.PI; dir.set(Math.cos(an) * .95, Math.max(.16, Math.sin(an)), .42).normalize(); const edge = day ? smooth(0, .3, Math.sin(an)) : smooth(0, .25, Math.sin(an)); sun.color.lerpColors(A[3], B[3], f); sun.intensity = .8 * lerp(A[4], B[4], f) * dim * (.25 + .75 * edge); hemi.intensity = .74 * lerp(A[5], B[5], f) * (1 - W.rain * .1); hemi.color.copy(U.hor.value).lerp(U.top.value, .35).lerp(a.set('#fff'), .25); hemi.groundColor.set('#7d7348'); 
-  U.sunC.value.copy(sun.color).multiplyScalar(day ? 1 : .35); U.cloud.value = W.cloud; U.t.value = G.time; const night = 1 - smooth(5, 6.4, h) + smooth(18.8, 20, h); U.night.value = clamp(night, 0, 1); G.night = U.night.value; U.haze.value = clamp(W.fog * .8, 0, 1); MAT.glow.emissiveIntensity = clamp(smooth(17.6, 19, h) + 1 - smooth(5, 6.5, h), 0, 1) * 1.5;
+  U.sunC.value.copy(sun.color).multiplyScalar(day ? 1 : .35); U.cloud.value = W.cloud; U.t.value = G.time; const night = 1 - smooth(5, 6.4, h) + smooth(18.8, 20, h); U.night.value = clamp(night, 0, 1); G.night = U.night.value; U.haze.value = clamp(W.fog * .8, 0, 1); MAT.pane.emissiveIntensity = (shopLight.value = .3 + .62 * G.night, G.night * .95); MAT.glow.emissiveIntensity = clamp(smooth(17.6, 19, h) + 1 - smooth(5, 6.5, h), 0, 1) * 1.5;
   const R = 90, st = sun.shadow.camera.right * 2 / sun.shadow.mapSize.x * 6; const tx = Math.round(G.fx / st) * st, tz = Math.round(G.fz / st) * st; sun.target.position.set(tx, 0, tz); sun.position.set(tx + dir.x * R, dir.y * R, tz + dir.z * R); sun.castShadow = true;
   scene.fog.color.copy(U.hor.value); scene.fog.density = .0034 + W.fog * .014 + W.rain * .003; sky.position.copy(cam); wind.value = G.time; windPower.value = damp(windPower.value, .8 + W.rain * 1.6 + W.cloud * .4, 1, dt);
   const w = G.waterU; w.t.value = G.time; w.sun.value.copy(dir); w.sky.value.copy(U.hor.value).lerp(U.top.value, .4); w.fogC.value.copy(U.hor.value); w.light.value = clamp(sun.intensity / 2.6, .12, 1); w.fogD.value = scene.fog.density; G.fxU.L.value = clamp(.25 + sun.intensity / 3, .3, 1);

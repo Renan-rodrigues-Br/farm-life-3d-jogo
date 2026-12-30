@@ -74,7 +74,7 @@ function material() {
       vec3 di=lin(texture2D(tD,p*.21).rgb)*(.75+.5*big);
       vec3 rock=vec3(.27,.25,.22)*(.7+.6*n2(p*.4));
       float hi=smoothstep(26.,60.,vW.y+n2(p*.05)*12.); vec3 col=mix(gr,mix(gr*vec3(.7,.85,.8),rock,.55),hi);
-      col=mix(col,rock,smoothstep(.86,.7,vNy));
+      col=mix(col,rock,smoothstep(.86,.7,vNy)*smoothstep(${HALF - 8}.,${HALF - 40}.,max(abs(p.x),abs(p.y)))+smoothstep(.8,.55,vNy)*.5*smoothstep(${HALF + 6}.,${HALF + 30}.,max(abs(p.x),abs(p.y))));
       float shore=smoothstep(-.2,-.5,vW.y+det*.12); col=mix(col,vec3(.52,.42,.26)*(.8+.3*det),shore);
       float wear=smoothstep(.25,.75,m.a+(det-.5)*.35)*.75; col=mix(col,di*.92,wear);
       float road=smoothstep(.35,.62,m.b+(det-.5)*.4); col=mix(col,di*vec3(1.,1.03,1.05),road);
